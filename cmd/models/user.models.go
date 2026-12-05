@@ -4,7 +4,7 @@ import "time"
 
 type Profile struct {
 	ID             string
-	RoleID         int32
+	RoleID         int16
 	FullName       string
 	IdentityNumber *string
 	Phone          *string
@@ -12,4 +12,28 @@ type Profile struct {
 	ProfilePhoto   *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+// Auth DTO
+type LoginRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+}
+
+type LoginResponse struct {
+	AccessToken string `json:"access_token"`
+	TokenType   string `json:"token_type"`
+}
+
+type RegisterRequest struct {
+	Email             string `json:"email" binding:"required,email"`
+	FullName          string `json:"full_name" binding:"required"`
+	IdentityNumber    string `json:"identity_number" binding:"required"`
+	Institution       string `json:"institution" binding:"required"`
+	Password          string `json:"password" binding:"required,min=8"`
+	ConfirmedPassword string `json:"confirmed_password" binding:"required,eqfield=Password"`
+}
+
+type RegisterResponse struct {
+	Message string `json:"message"`
 }
