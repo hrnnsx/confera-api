@@ -17,7 +17,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"erorr": err.Error(),
+			"error": err.Error(),
 		})
 		return
 	}
@@ -30,6 +30,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, models.RegisterResponse{
-		Message: "Registration successful. Please check your email if confirmation is required.",
+		Message: "Registration successful. You can now log in.",
 	})
 }
