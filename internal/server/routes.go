@@ -18,8 +18,12 @@ func (s *Server) RegisterRoutes() http.Handler {
 	}))
 
 	r.GET("/", s.HelloWorldHandler)
-
 	r.GET("/health", s.healthHandler)
+
+	auth := r.Group("/api/auth")
+	{
+		auth.POST("/register", s.authHandler.Register)
+	}
 
 	return r
 }
