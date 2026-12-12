@@ -29,3 +29,7 @@ func (s *AuthService) Register(ctx context.Context, req models.RegisterRequest) 
 
 	return s.AuthRepo.Register(ctx, req)
 }
+
+func (s *AuthService) Login(ctx context.Context, req models.LoginRequest) (models.LoginResponse, error) {
+	return s.AuthRepo.Login(ctx, req)
+}

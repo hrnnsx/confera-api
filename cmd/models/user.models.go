@@ -25,6 +25,11 @@ type LoginResponse struct {
 	TokenType   string `json:"token_type"`
 }
 
+type SupabaseLoginPayload struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
 type RegisterRequest struct {
 	Email             string `json:"email" binding:"required,email"`
 	FullName          string `json:"full_name" binding:"required"`
@@ -36,4 +41,10 @@ type RegisterRequest struct {
 
 type RegisterResponse struct {
 	Message string `json:"message"`
+}
+
+type SupabaseRegisterPayload struct {
+	Email    string         `json:"email"`
+	Password string         `json:"password"`
+	Data     map[string]any `json:"data"`
 }
