@@ -1,6 +1,7 @@
 package server
 
 import (
+	"confera/internal/middleware"
 	"net/http"
 
 	"github.com/gin-contrib/cors"
@@ -20,10 +21,18 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.GET("/", s.HelloWorldHandler)
 	r.GET("/health", s.healthHandler)
 
+	// authentication
 	auth := r.Group("/api/auth")
 	{
 		auth.POST("/register", s.authHandler.Register)
 		auth.POST("/login", s.authHandler.Login)
+	}
+
+	// user
+	user := r.Group("/api")
+	user.Use(middleware.Auth(s.jwks, s.issuer))
+	{
+		// users endpoint
 	}
 
 	return r

@@ -2,11 +2,13 @@ package server
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
 	"time"
 
+	"github.com/MicahParks/keyfunc/v3"
 	_ "github.com/joho/godotenv/autoload"
 
 	"confera/cmd/handler"
@@ -16,16 +18,34 @@ import (
 )
 
 type Server struct {
-	port        int
-	db          database.Service
+	port   int
+	db     database.Service
+	jwks   keyfunc.Keyfunc
+	issuer string
+
 	authHandler *handler.AuthHandler
 }
 
 func NewServer() *http.Server {
 	port, _ := strconv.Atoi(os.Getenv("PORT"))
 
+	jwksURL := os.Getenv("SUPABASE_JWKS_URL")
+	if jwksURL == "" {
+		log.Fatal("JSUPABASE_WKS_URL is not configured")
+	}
+
+	jwks, err := keyfunc.NewDefault([]string{jwksURL})
+	if err != nil {
+		log.Fatalf("Failed to initialize Supabase JWKS: %v", err)
+	}
+
+	supabaseURL := os.Getenv("SUPABASE_URL")
+	if supabaseURL == "" {
+		log.Fatal("SUPABASE_URL is not configured")
+	}
+
 	authRepo := &repository.SupabaseAuthRepository{
-		BaseURL: os.Getenv("SUPABASE_URL"),
+		BaseURL: supabaseURL,
 		APIKey:  os.Getenv("SUPABASE_API_KEY"),
 		Client: &http.Client{
 			Timeout: 10 * time.Second,
@@ -35,8 +55,10 @@ func NewServer() *http.Server {
 	authHandler := &handler.AuthHandler{AuthService: authService}
 
 	NewServer := &Server{
-		port: port,
-		db:   database.New(),
+		port:   port,
+		db:     database.New(),
+		jwks:   jwks,
+		issuer: supabaseURL + "/auth/v1",
 
 		authHandler: authHandler,
 	}
