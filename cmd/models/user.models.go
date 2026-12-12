@@ -37,3 +37,9 @@ type RegisterRequest struct {
 type RegisterResponse struct {
 	Message string `json:"message"`
 }
+
+type SupabaseRegisterPayload struct {
+	Email    string         `json:"email"`
+	Password string         `json:"password"`
+	Data     map[string]any `json:"data"`
+}

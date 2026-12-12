@@ -17,15 +17,9 @@ type SupabaseAuthRepository struct {
 	Client  *http.Client
 }
 
-type supabaseRegisterPayload struct {
-	Email    string         `json:"email"`
-	Password string         `json:"password"`
-	Data     map[string]any `json:"data"`
-}
-
 func (r *SupabaseAuthRepository) Register(ctx context.Context, req models.RegisterRequest) error {
 
-	payload := supabaseRegisterPayload{
+	payload := models.SupabaseRegisterPayload{
 		Email:    req.Email,
 		Password: req.Password,
 		Data: map[string]any{
