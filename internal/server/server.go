@@ -31,12 +31,8 @@ func NewServer() *http.Server {
 			Timeout: 10 * time.Second,
 		},
 	}
-	authService := &services.AuthService{
-		AuthRepo: authRepo,
-	}
-	authHandler := &handler.AuthHandler{
-		AuthService: authService,
-	}
+	authService := &services.AuthService{AuthRepo: authRepo}
+	authHandler := &handler.AuthHandler{AuthService: authService}
 
 	NewServer := &Server{
 		port: port,

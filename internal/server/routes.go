@@ -23,6 +23,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	auth := r.Group("/api/auth")
 	{
 		auth.POST("/register", s.authHandler.Register)
+		auth.POST("/login", s.authHandler.Login)
 	}
 
 	return r
