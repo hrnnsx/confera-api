@@ -48,3 +48,19 @@ type SupabaseRegisterPayload struct {
 	Password string         `json:"password"`
 	Data     map[string]any `json:"data"`
 }
+
+// Profile DTO
+type ProfileResponse struct {
+	ID             string  `json:"id"`
+	Role           string  `json:"role"`
+	FullName       string  `json:"full_name"`
+	IdentityNumber *string `json:"identity_number"`
+	Phone          *string `json:"phone"`
+	Institution    *string `json:"institution"`
+	ProfilePhoto   *string `json:"profile_photo"`
+}
+
+type UpdateProfileRequest struct {
+	Phone        *string `json:"phone"`
+	ProfilePhoto *string `json:"profile_photo"`
+}
