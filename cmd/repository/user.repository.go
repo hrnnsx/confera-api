@@ -20,11 +20,13 @@ func (r *UserRepository) GetProfile(ctx context.Context, userID string) (models.
 
 	var data models.ProfileResponse
 	err := row.Scan(
+		&data.ID,
 		&data.FullName,
 		&data.IdentityNumber,
 		&data.Phone,
 		&data.Institution,
 		&data.ProfilePhoto,
+		&data.Role,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -36,4 +38,23 @@ func (r *UserRepository) GetProfile(ctx context.Context, userID string) (models.
 	return data, nil
 }
 
-func (r *UserRepository) UpdateProfile() {}
+func (r *UserRepository) UpdateProfile(ctx context.Context, req models.UpdateProfileRequest, userID string) error {
+	result, err := r.DB.ExecContext(
+		ctx,
+		"UPDATE profiles SET phone = COALESCE($1, phone), profile_photo = COALESCE($2, profile_photo) WHERE id = $3",
+		req.Phone, req.ProfilePhoto, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update profile: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get affected row: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("profile not found.")
+	}
+
+	return nil
+}
