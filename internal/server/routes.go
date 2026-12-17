@@ -29,10 +29,11 @@ func (s *Server) RegisterRoutes() http.Handler {
 	}
 
 	// user
-	user := r.Group("/api")
+	user := r.Group("/api/user")
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{
-		// users endpoint
+		user.GET("/me", s.userHandler.GetProfile)
+		user.PATCH("/update", s.userHandler.UpdateProfile)
 	}
 
 	return r

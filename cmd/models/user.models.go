@@ -14,7 +14,7 @@ type Profile struct {
 	UpdatedAt      time.Time
 }
 
-// Auth DTO
+// ** Auth DTO
 type LoginRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required"`
@@ -47,4 +47,20 @@ type SupabaseRegisterPayload struct {
 	Email    string         `json:"email"`
 	Password string         `json:"password"`
 	Data     map[string]any `json:"data"`
+}
+
+// ** Profile DTO
+type ProfileResponse struct {
+	ID             string  `json:"id"`
+	Role           string  `json:"role"`
+	FullName       string  `json:"full_name"`
+	IdentityNumber *string `json:"identity_number"`
+	Phone          *string `json:"phone"`
+	Institution    *string `json:"institution"`
+	ProfilePhoto   *string `json:"profile_photo"`
+}
+
+type UpdateProfileRequest struct {
+	Phone        *string `json:"phone"`
+	ProfilePhoto *string `json:"profile_photo"`
 }

@@ -24,6 +24,7 @@ type Server struct {
 	issuer string
 
 	authHandler *handler.AuthHandler
+	userHandler *handler.UserHandler
 }
 
 func NewServer() *http.Server {
@@ -31,7 +32,7 @@ func NewServer() *http.Server {
 
 	jwksURL := os.Getenv("SUPABASE_JWKS_URL")
 	if jwksURL == "" {
-		log.Fatal("JSUPABASE_WKS_URL is not configured")
+		log.Fatal("SUPABASE_WKS_URL is not configured")
 	}
 
 	jwks, err := keyfunc.NewDefault([]string{jwksURL})
@@ -44,6 +45,9 @@ func NewServer() *http.Server {
 		log.Fatal("SUPABASE_URL is not configured")
 	}
 
+	db := database.New()
+
+	// ** Auth Dependancies
 	authRepo := &repository.SupabaseAuthRepository{
 		BaseURL: supabaseURL,
 		APIKey:  os.Getenv("SUPABASE_API_KEY"),
@@ -54,6 +58,11 @@ func NewServer() *http.Server {
 	authService := &services.AuthService{AuthRepo: authRepo}
 	authHandler := &handler.AuthHandler{AuthService: authService}
 
+	// ** User Dependadncies
+	userRepo := &repository.UserRepository{DB: db.DB()}
+	userService := &services.UserService{UserRepo: userRepo}
+	userHandler := &handler.UserHandler{UserService: userService}
+
 	NewServer := &Server{
 		port:   port,
 		db:     database.New(),
@@ -61,6 +70,7 @@ func NewServer() *http.Server {
 		issuer: supabaseURL + "/auth/v1",
 
 		authHandler: authHandler,
+		userHandler: userHandler,
 	}
 
 	// Declare Server config
