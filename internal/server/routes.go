@@ -33,7 +33,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{
 		user.GET("/me", s.userHandler.GetProfile)
-		user.GET("/update", s.userHandler.UpdateProfile)
+		user.PATCH("/update", s.userHandler.UpdateProfile)
 	}
 
 	return r
