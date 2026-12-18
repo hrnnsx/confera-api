@@ -28,7 +28,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		auth.POST("/login", s.authHandler.Login)
 	}
 
-	// user
+	// all user
 	user := r.Group("/api/user")
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{

@@ -14,14 +14,17 @@ func Auth(jwks keyfunc.Keyfunc, issuer string) gin.HandlerFunc {
 		authHeader := c.GetHeader("Authorization")
 
 		parts := strings.SplitN(authHeader, " ", 2)
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
+		if len(parts) != 2 ||
+			!strings.EqualFold(parts[0], "Bearer") ||
+			strings.TrimSpace(parts[1]) == "" {
+
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"error": "missing or invalid authorization header",
 			})
 			return
 		}
 
-		claims := &jwt.RegisteredClaims{}
+		claims := &AccessTokenClaims{}
 
 		token, err := jwt.ParseWithClaims(
 			strings.TrimSpace(parts[1]),
@@ -32,14 +35,26 @@ func Auth(jwks keyfunc.Keyfunc, issuer string) gin.HandlerFunc {
 			jwt.WithAudience("authenticated"),
 		)
 
-		if err != nil || token == nil || !token.Valid || claims.Subject == "" {
+		if err != nil || token == nil ||
+			!token.Valid || claims.Subject == "" {
+
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"error": "invalid or expired token",
 			})
 			return
 		}
 
+		switch claims.UserRole {
+		case "participant", "committee", "admin":
+		default:
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"error": "invalid or missing user role",
+			})
+			return
+		}
+
 		c.Set("userID", claims.Subject)
+		c.Set("userRole", claims.UserRole)
 		c.Set("jwtClaims", claims)
 
 		c.Next()

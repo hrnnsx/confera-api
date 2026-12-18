@@ -65,7 +65,7 @@ func NewServer() *http.Server {
 
 	NewServer := &Server{
 		port:   port,
-		db:     database.New(),
+		db:     db,
 		jwks:   jwks,
 		issuer: supabaseURL + "/auth/v1",
 
