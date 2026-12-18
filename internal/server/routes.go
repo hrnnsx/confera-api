@@ -36,6 +36,13 @@ func (s *Server) RegisterRoutes() http.Handler {
 		user.PATCH("/update", s.userHandler.UpdateProfile)
 	}
 
+	// admin only
+	admin := r.Group("/api/admin")
+	admin.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("admin"))
+	{
+		admin.GET("/users", s.adminHandler.GetUsers)
+	}
+
 	return r
 }
 
