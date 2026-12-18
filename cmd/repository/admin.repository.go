@@ -14,9 +14,6 @@ type AdminRepository struct {
 func (r *AdminRepository) GetUsers(ctx context.Context) ([]models.AdminGetUsersResponse, error) {
 	rows, err := r.DB.QueryContext(ctx, `SELECT p.id, r.name AS role, p.full_name, p.identity_number, p.phone, p.institution, p.profile_photo, p.created_at FROM profiles p JOIN roles r ON r.id = p.role_id ORDER BY p.created_at DESC;`)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("users not found")
-		}
 		return nil, fmt.Errorf("failed to get users: %w", err)
 	}
 	defer rows.Close()
