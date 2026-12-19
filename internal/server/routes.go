@@ -44,6 +44,20 @@ func (s *Server) RegisterRoutes() http.Handler {
 		admin.PATCH("/users/role", s.adminHandler.UpdateUserRole)
 	}
 
+	// Public to authenticated users
+	events := r.Group("/api/events")
+	events.Use(middleware.Auth(s.jwks, s.issuer))
+	{
+		events.GET("", s.eventHandler.GetAllEvents)
+	}
+
+	// Committee only
+	committeeEvents := r.Group("/api/events")
+	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
+	{
+		committeeEvents.POST("", s.eventHandler.CreateEvent)
+	}
+
 	return r
 }
 
