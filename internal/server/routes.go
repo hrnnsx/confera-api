@@ -28,12 +28,20 @@ func (s *Server) RegisterRoutes() http.Handler {
 		auth.POST("/login", s.authHandler.Login)
 	}
 
-	// user
+	// all user
 	user := r.Group("/api/user")
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{
 		user.GET("/me", s.userHandler.GetProfile)
 		user.PATCH("/update", s.userHandler.UpdateProfile)
+	}
+
+	// admin only
+	admin := r.Group("/api/admin")
+	admin.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("admin"))
+	{
+		admin.GET("/users", s.adminHandler.GetUsers)
+		admin.PATCH("/users/role", s.adminHandler.UpdateUserRole)
 	}
 
 	return r

@@ -23,8 +23,9 @@ type Server struct {
 	jwks   keyfunc.Keyfunc
 	issuer string
 
-	authHandler *handler.AuthHandler
-	userHandler *handler.UserHandler
+	authHandler  *handler.AuthHandler
+	userHandler  *handler.UserHandler
+	adminHandler *handler.AdminHandler
 }
 
 func NewServer() *http.Server {
@@ -63,14 +64,20 @@ func NewServer() *http.Server {
 	userService := &services.UserService{UserRepo: userRepo}
 	userHandler := &handler.UserHandler{UserService: userService}
 
+	// ** Admin Dependancies
+	adminRepo := &repository.AdminRepository{DB: db.DB()}
+	adminService := &services.AdminService{AdminRepo: adminRepo}
+	adminHandler := &handler.AdminHandler{AdminService: adminService}
+
 	NewServer := &Server{
 		port:   port,
-		db:     database.New(),
+		db:     db,
 		jwks:   jwks,
 		issuer: supabaseURL + "/auth/v1",
 
-		authHandler: authHandler,
-		userHandler: userHandler,
+		authHandler:  authHandler,
+		userHandler:  userHandler,
+		adminHandler: adminHandler,
 	}
 
 	// Declare Server config
