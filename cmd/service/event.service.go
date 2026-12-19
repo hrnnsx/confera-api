@@ -14,6 +14,11 @@ type EventService struct {
 }
 
 func (s *EventService) CreateEvent(ctx context.Context, req models.CreateEventRequest, userID string) (int64, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return 0, fmt.Errorf("user ID is required")
+	}
+
 	if req.CategoryID <= 0 {
 		return 0, fmt.Errorf("invalid category ID")
 	}
@@ -28,7 +33,7 @@ func (s *EventService) CreateEvent(ctx context.Context, req models.CreateEventRe
 		return 0, fmt.Errorf("event title is required")
 	}
 
-	if req.EndsAt.IsZero() || req.StartsAt.IsZero() {
+	if req.StartsAt.IsZero() || req.EndsAt.IsZero() {
 		return 0, fmt.Errorf("event start and end time are required")
 	}
 
@@ -48,23 +53,51 @@ func (s *EventService) CreateEvent(ctx context.Context, req models.CreateEventRe
 	}
 
 	for i := range req.Speakers {
-		req.Speakers[i].FullName = strings.TrimSpace(req.Speakers[i].FullName)
+		speaker := &req.Speakers[i]
 
-		if req.Speakers[i].FullName == "" {
+		speaker.FullName = strings.TrimSpace(speaker.FullName)
+		if speaker.FullName == "" {
 			return 0, fmt.Errorf("speaker name is required")
 		}
 
-		role := strings.TrimSpace(req.Speakers[i].ParticipationRole)
-
+		role := strings.ToLower(strings.TrimSpace(speaker.ParticipationRole))
 		if role == "" {
 			role = "speaker"
 		}
 
 		if !allowedRoles[role] {
-			return 0, fmt.Errorf("invalid speaker participation role: %s", role)
+			return 0, fmt.Errorf(
+				"invalid speaker participation role: %s",
+				role,
+			)
 		}
 
-		req.Speakers[i].ParticipationRole = role
+		speaker.ParticipationRole = role
+
+		if speaker.Email != nil {
+			value := strings.TrimSpace(*speaker.Email)
+			speaker.Email = &value
+		}
+
+		if speaker.Photo != nil {
+			value := strings.TrimSpace(*speaker.Photo)
+			speaker.Photo = &value
+		}
+
+		if speaker.Institution != nil {
+			value := strings.TrimSpace(*speaker.Institution)
+			speaker.Institution = &value
+		}
+
+		if speaker.Position != nil {
+			value := strings.TrimSpace(*speaker.Position)
+			speaker.Position = &value
+		}
+
+		if speaker.Biography != nil {
+			value := strings.TrimSpace(*speaker.Biography)
+			speaker.Biography = &value
+		}
 	}
 
 	return s.EventRepo.CreateEvent(ctx, req, userID)

@@ -4,8 +4,8 @@ import "time"
 
 type CreateEventRequest struct {
 	CategoryID  int64                       `json:"category_id" binding:"required"`
-	Organizer   string                      `json:"organizer" binding:"required"`
 	Title       string                      `json:"title" binding:"required"`
+	Organizer   string                      `json:"organizer" binding:"required"`
 	Theme       *string                     `json:"theme"`
 	Description *string                     `json:"description"`
 	StartsAt    time.Time                   `json:"starts_at" binding:"required"`
@@ -19,9 +19,8 @@ type EventResponse struct {
 	ID           int64                  `json:"id"`
 	CategoryID   int64                  `json:"category_id"`
 	CategoryName string                 `json:"category_name"`
-	Organizer    string                 `json:"organizer"`
-	CreatedBy    string                 `json:"created_by"`
 	Title        string                 `json:"title"`
+	Organizer    string                 `json:"organizer"`
 	Theme        *string                `json:"theme"`
 	Description  *string                `json:"description"`
 	StartsAt     time.Time              `json:"starts_at"`

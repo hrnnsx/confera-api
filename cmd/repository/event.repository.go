@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"confera/cmd/models"
@@ -15,7 +16,7 @@ type EventRepository struct {
 func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEventRequest, userID string) (int64, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("begin event transaction: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -88,6 +89,11 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 			return 0, fmt.Errorf("create speaker: %w", err)
 		}
 
+		participationRole := speaker.ParticipationRole
+		if participationRole == "" {
+			participationRole = "speaker"
+		}
+
 		eventSpeakerQuery := `
 			INSERT INTO event_speakers (
 				event_id,
@@ -102,7 +108,7 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 			eventSpeakerQuery,
 			eventID,
 			speakerID,
-			speaker.ParticipationRole,
+			participationRole,
 		)
 
 		if err != nil {
@@ -131,12 +137,12 @@ func (r *EventRepository) getAllEventSpeakers(ctx context.Context) (map[int64][]
 			es.participation_role
 		FROM event_speakers es
 		JOIN speakers s ON s.id = es.speaker_id
-		ORDER BY s.id;
+		ORDER BY es.event_id, s.id;
 	`
 
 	rows, err := r.DB.QueryContext(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query event speakers: %w", err)
 	}
 	defer rows.Close()
 
@@ -146,7 +152,7 @@ func (r *EventRepository) getAllEventSpeakers(ctx context.Context) (map[int64][]
 		var eventID int64
 		var speaker models.EventSpeakerResponse
 
-		err := rows.Scan(
+		if err := rows.Scan(
 			&eventID,
 			&speaker.ID,
 			&speaker.FullName,
@@ -156,16 +162,15 @@ func (r *EventRepository) getAllEventSpeakers(ctx context.Context) (map[int64][]
 			&speaker.Position,
 			&speaker.Biography,
 			&speaker.ParticipationRole,
-		)
-		if err != nil {
-			return nil, err
+		); err != nil {
+			return nil, fmt.Errorf("scan event speaker: %w", err)
 		}
 
 		speakers[eventID] = append(speakers[eventID], speaker)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("iterate event speakers: %w", err)
 	}
 
 	return speakers, nil
@@ -190,7 +195,7 @@ func (r *EventRepository) getEventSpeakers(ctx context.Context, eventID int64) (
 
 	rows, err := r.DB.QueryContext(ctx, query, eventID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query event speakers: %w", err)
 	}
 	defer rows.Close()
 
@@ -199,7 +204,7 @@ func (r *EventRepository) getEventSpeakers(ctx context.Context, eventID int64) (
 	for rows.Next() {
 		var speaker models.EventSpeakerResponse
 
-		err := rows.Scan(
+		if err := rows.Scan(
 			&speaker.ID,
 			&speaker.FullName,
 			&speaker.Email,
@@ -208,16 +213,15 @@ func (r *EventRepository) getEventSpeakers(ctx context.Context, eventID int64) (
 			&speaker.Position,
 			&speaker.Biography,
 			&speaker.ParticipationRole,
-		)
-		if err != nil {
-			return nil, err
+		); err != nil {
+			return nil, fmt.Errorf("scan event speaker: %w", err)
 		}
 
 		speakers = append(speakers, speaker)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("iterate event speakers: %w", err)
 	}
 
 	return speakers, nil
@@ -230,7 +234,6 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 			e.category_id,
 			c.name,
 			e.organizer,
-			e.created_by,
 			e.title,
 			e.theme,
 			e.description,
@@ -250,7 +253,7 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 
 	rows, err := r.DB.QueryContext(ctx, query, userRole)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("query events: %w", err)
 	}
 	defer rows.Close()
 
@@ -259,12 +262,11 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 	for rows.Next() {
 		var event models.EventResponse
 
-		err := rows.Scan(
+		if err := rows.Scan(
 			&event.ID,
 			&event.CategoryID,
 			&event.CategoryName,
 			&event.Organizer,
-			&event.CreatedBy,
 			&event.Title,
 			&event.Theme,
 			&event.Description,
@@ -274,9 +276,8 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 			&event.Capacity,
 			&event.Status,
 			&event.CreatedAt,
-		)
-		if err != nil {
-			return nil, err
+		); err != nil {
+			return nil, fmt.Errorf("scan event: %w", err)
 		}
 
 		event.Speakers = make([]models.EventSpeakerResponse, 0)
@@ -284,7 +285,7 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("iterate events: %w", err)
 	}
 
 	allSpeakers, err := r.getAllEventSpeakers(ctx)
@@ -308,7 +309,6 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 			e.category_id,
 			c.name,
 			e.organizer,
-			e.created_by,
 			e.title,
 			e.theme,
 			e.description,
@@ -340,7 +340,6 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 		&event.CategoryID,
 		&event.CategoryName,
 		&event.Organizer,
-		&event.CreatedBy,
 		&event.Title,
 		&event.Theme,
 		&event.Description,
@@ -353,9 +352,10 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 	)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return event, sql.ErrNoRows
 		}
+
 		return event, fmt.Errorf("get event: %w", err)
 	}
 

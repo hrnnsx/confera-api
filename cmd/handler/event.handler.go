@@ -57,6 +57,13 @@ func (h *EventHandler) CreateEvent(c *gin.Context) {
 func (h *EventHandler) GetAllEvents(c *gin.Context) {
 	userRole := c.GetString("userRole")
 
+	if userRole == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "unauthorized",
+		})
+		return
+	}
+
 	events, err := h.EventService.GetAllEvents(
 		c.Request.Context(),
 		userRole,
@@ -84,6 +91,13 @@ func (h *EventHandler) GetEventByID(c *gin.Context) {
 	}
 
 	userRole := c.GetString("userRole")
+
+	if userRole == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "unauthorized",
+		})
+		return
+	}
 
 	event, err := h.EventService.GetEventByID(
 		c.Request.Context(),
