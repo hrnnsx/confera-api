@@ -27,3 +27,29 @@ func (h *AdminHandler) GetUsers(c *gin.Context) {
 		"users": users,
 	})
 }
+
+func (h *AdminHandler) UpdateUserRole(c *gin.Context) {
+	var req models.AdminUpdateRoleRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid request body",
+		})
+		return
+	}
+
+	err := h.AdminService.UpdateUserRole(
+		c.Request.Context(),
+		req,
+	)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "user role updated successfully",
+	})
+}

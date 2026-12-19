@@ -45,3 +45,32 @@ func (r *AdminRepository) GetUsers(ctx context.Context) ([]models.AdminGetUsersR
 
 	return users, nil
 }
+
+func (r *AdminRepository) UpdateUserRole(ctx context.Context, userID string, role string) error {
+	result, err := r.DB.ExecContext(
+		ctx,
+		`
+		UPDATE public.profiles AS p
+		SET role_id = r.id
+		FROM public.roles AS r
+		WHERE p.id = $1
+		AND r.name = $2
+		`,
+		userID,
+		role,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update user role: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get affected rows: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}
