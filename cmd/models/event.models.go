@@ -1,6 +1,16 @@
 package models
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+// error handling msg
+var (
+	ErrEventNotOwned         = errors.New("event does not belong to this user")
+	ErrEventAlreadyCompleted = errors.New("event is already completed")
+	ErrEventCancelled        = errors.New("cancelled event cannot be completed")
+)
 
 type CreateEventRequest struct {
 	CategoryID  int64                       `json:"category_id" binding:"required"`
@@ -51,4 +61,16 @@ type EventSpeakerResponse struct {
 	Position          *string `json:"position"`
 	Biography         *string `json:"biography"`
 	ParticipationRole string  `json:"participation_role"`
+}
+
+type UpdateEventRequest struct {
+	CategoryID  *int64     `json:"category_id"`
+	Title       *string    `json:"title"`
+	Organizer   *string    `json:"organizer"`
+	Theme       *string    `json:"theme"`
+	Description *string    `json:"description"`
+	StartsAt    *time.Time `json:"starts_at"`
+	EndsAt      *time.Time `json:"ends_at"`
+	Location    *string    `json:"location"`
+	Capacity    *int       `json:"capacity"`
 }

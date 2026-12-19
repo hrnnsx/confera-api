@@ -57,6 +57,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
 		committeeEvents.POST("", s.eventHandler.CreateEvent)
+		committeeEvents.PATCH("/:id", s.eventHandler.UpdateEvent)
+		committeeEvents.DELETE("/:id", s.eventHandler.DeleteEvent)
+		committeeEvents.PATCH("/:id/complete", s.eventHandler.CompleteEvent)
 	}
 
 	return r

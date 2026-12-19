@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"confera/cmd/models"
 )
@@ -365,4 +366,173 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 	}
 
 	return event, nil
+}
+
+func (r *EventRepository) UpdateEvent(ctx context.Context, eventID int64, userID string, req models.UpdateEventRequest) error {
+	var (
+		sets []string
+		args []any
+	)
+
+	addField := func(column string, value any) {
+		args = append(args, value)
+		sets = append(sets, fmt.Sprintf("%s = $%d", column, len(args)))
+	}
+
+	if req.CategoryID != nil {
+		addField("category_id", *req.CategoryID)
+	}
+	if req.Title != nil {
+		addField("title", *req.Title)
+	}
+	if req.Organizer != nil {
+		addField("organizer", *req.Organizer)
+	}
+	if req.Theme != nil {
+		addField("theme", *req.Theme)
+	}
+	if req.Description != nil {
+		addField("description", *req.Description)
+	}
+	if req.StartsAt != nil {
+		addField("starts_at", *req.StartsAt)
+	}
+	if req.EndsAt != nil {
+		addField("ends_at", *req.EndsAt)
+	}
+	if req.Location != nil {
+		addField("location", *req.Location)
+	}
+	if req.Capacity != nil {
+		addField("capacity", *req.Capacity)
+	}
+
+	args = append(args, eventID, userID)
+
+	query := fmt.Sprintf(`
+        UPDATE events
+        SET %s
+        WHERE id = $%d AND created_by = $%d
+    `, strings.Join(sets, ", "), len(args)-1, len(args))
+
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if affected == 0 {
+		var exists bool
+
+		err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM events WHERE id = $1)`,
+			eventID,
+		).Scan(&exists)
+
+		if err != nil {
+			return err
+		}
+
+		if !exists {
+			return sql.ErrNoRows
+		}
+
+		return models.ErrEventNotOwned
+	}
+
+	return tx.Commit()
+}
+
+func (r *EventRepository) DeleteEvent(ctx context.Context, eventID int64, userID string) error {
+	result, err := r.DB.ExecContext(ctx, `
+        DELETE FROM events
+        WHERE id = $1 AND created_by = $2
+    `, eventID, userID)
+
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if affected == 0 {
+		var exists bool
+
+		err := r.DB.QueryRowContext(ctx, `
+            SELECT EXISTS (
+                SELECT 1 FROM events WHERE id = $1
+            )
+        `, eventID).Scan(&exists)
+
+		if err != nil {
+			return err
+		}
+
+		if !exists {
+			return sql.ErrNoRows
+		}
+
+		return models.ErrEventNotOwned
+	}
+
+	return nil
+}
+
+func (r *EventRepository) CompleteEvent(ctx context.Context, eventID int64) error {
+	result, err := r.DB.ExecContext(ctx, `
+        UPDATE events
+        SET status = 'completed'
+        WHERE id = $1
+          AND status IN ('draft', 'published')
+    `, eventID)
+
+	if err != nil {
+		return err
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if affected == 0 {
+		var status string
+
+		err := r.DB.QueryRowContext(ctx, `
+            SELECT status
+            FROM events
+            WHERE id = $1
+        `, eventID).Scan(&status)
+
+		if errors.Is(err, sql.ErrNoRows) {
+			return sql.ErrNoRows
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if status == "completed" {
+			return models.ErrEventAlreadyCompleted
+		}
+
+		if status == "cancelled" {
+			return models.ErrEventCancelled
+		}
+	}
+
+	return nil
 }

@@ -114,3 +114,116 @@ func (s *EventService) GetEventByID(ctx context.Context, eventID int64, userRole
 
 	return s.EventRepo.GetEventByID(ctx, eventID, userRole)
 }
+
+func (s *EventService) UpdateEvent(ctx context.Context, eventID int64, userID string, req models.UpdateEventRequest) error {
+	userID = strings.TrimSpace(userID)
+
+	if eventID <= 0 {
+		return fmt.Errorf("invalid event ID")
+	}
+
+	if userID == "" {
+		return fmt.Errorf("user ID is required")
+	}
+
+	hasUpdates := false
+
+	if req.CategoryID != nil {
+		hasUpdates = true
+
+		if *req.CategoryID <= 0 {
+			return fmt.Errorf("invalid category ID")
+		}
+	}
+
+	if req.Title != nil {
+		hasUpdates = true
+		*req.Title = strings.TrimSpace(*req.Title)
+
+		if *req.Title == "" {
+			return fmt.Errorf("event title is required")
+		}
+	}
+
+	if req.Organizer != nil {
+		hasUpdates = true
+		*req.Organizer = strings.TrimSpace(*req.Organizer)
+
+		if *req.Organizer == "" {
+			return fmt.Errorf("organizer is required")
+		}
+	}
+
+	if req.Theme != nil {
+		hasUpdates = true
+		*req.Theme = strings.TrimSpace(*req.Theme)
+	}
+
+	if req.Description != nil {
+		hasUpdates = true
+		*req.Description = strings.TrimSpace(*req.Description)
+	}
+
+	if req.Location != nil {
+		hasUpdates = true
+		*req.Location = strings.TrimSpace(*req.Location)
+	}
+
+	if req.StartsAt != nil {
+		hasUpdates = true
+
+		if req.StartsAt.IsZero() {
+			return fmt.Errorf("invalid event start time")
+		}
+	}
+
+	if req.EndsAt != nil {
+		hasUpdates = true
+
+		if req.EndsAt.IsZero() {
+			return fmt.Errorf("invalid event end time")
+		}
+	}
+
+	if req.StartsAt != nil && req.EndsAt != nil {
+		if !req.EndsAt.After(*req.StartsAt) {
+			return fmt.Errorf("event end time must be after start time")
+		}
+	}
+
+	if req.Capacity != nil {
+		hasUpdates = true
+
+		if *req.Capacity <= 0 {
+			return fmt.Errorf("event capacity must be greater than zero")
+		}
+	}
+
+	if !hasUpdates {
+		return fmt.Errorf("at least one field must be provided")
+	}
+
+	return s.EventRepo.UpdateEvent(ctx, eventID, userID, req)
+}
+
+func (s *EventService) DeleteEvent(ctx context.Context, eventID int64, userID string) error {
+	if eventID <= 0 {
+		return fmt.Errorf("invalid event ID")
+	}
+
+	userID = strings.TrimSpace(userID)
+
+	if userID == "" {
+		return fmt.Errorf("user ID is required")
+	}
+
+	return s.EventRepo.DeleteEvent(ctx, eventID, userID)
+}
+
+func (s *EventService) CompleteEvent(ctx context.Context, eventID int64) error {
+	if eventID <= 0 {
+		return fmt.Errorf("invalid event ID")
+	}
+
+	return s.EventRepo.CompleteEvent(ctx, eventID)
+}
