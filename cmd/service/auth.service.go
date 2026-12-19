@@ -13,17 +13,24 @@ type AuthService struct {
 }
 
 func (s *AuthService) Register(ctx context.Context, req models.RegisterRequest) error {
+	req.FullName = strings.TrimSpace(req.FullName)
+	req.IdentityNumber = strings.TrimSpace(req.IdentityNumber)
+	req.Institution = strings.TrimSpace(req.Institution)
+	req.Email = strings.TrimSpace(req.Email)
 
 	if req.Password != req.ConfirmedPassword {
 		return errors.New("passwords do not match")
 	}
-	if strings.TrimSpace(req.FullName) == "" {
+
+	if req.FullName == "" {
 		return errors.New("full name is required")
 	}
-	if strings.TrimSpace(req.IdentityNumber) == "" {
+
+	if req.IdentityNumber == "" {
 		return errors.New("identity number is required")
 	}
-	if strings.TrimSpace(req.Institution) == "" {
+
+	if req.Institution == "" {
 		return errors.New("institution is required")
 	}
 
@@ -31,5 +38,11 @@ func (s *AuthService) Register(ctx context.Context, req models.RegisterRequest) 
 }
 
 func (s *AuthService) Login(ctx context.Context, req models.LoginRequest) (models.LoginResponse, error) {
+	req.Email = strings.TrimSpace(req.Email)
+
+	if req.Email == "" || req.Password == "" {
+		return models.LoginResponse{}, errors.New("email and password are required")
+	}
+
 	return s.AuthRepo.Login(ctx, req)
 }

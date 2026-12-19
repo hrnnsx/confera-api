@@ -49,6 +49,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	events.Use(middleware.Auth(s.jwks, s.issuer))
 	{
 		events.GET("", s.eventHandler.GetAllEvents)
+		events.GET("/:id", s.eventHandler.GetEventByID)
 	}
 
 	// Committee only
@@ -56,6 +57,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
 		committeeEvents.POST("", s.eventHandler.CreateEvent)
+		committeeEvents.PATCH("/:id", s.eventHandler.UpdateEvent)
+		committeeEvents.DELETE("/:id", s.eventHandler.DeleteEvent)
+		committeeEvents.PATCH("/:id/complete", s.eventHandler.CompleteEvent)
 	}
 
 	return r
