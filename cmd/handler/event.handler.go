@@ -1,9 +1,13 @@
 package handler
 
 import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+
 	"confera/cmd/models"
 	"confera/cmd/service"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,12 +21,13 @@ func (h *EventHandler) CreateEvent(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "invalid request body",
+			"error": err.Error(),
 		})
 		return
 	}
 
 	userID := c.GetString("userID")
+
 	if userID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "unauthorized",
@@ -35,6 +40,7 @@ func (h *EventHandler) CreateEvent(c *gin.Context) {
 		req,
 		userID,
 	)
+
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": err.Error(),
@@ -49,8 +55,11 @@ func (h *EventHandler) CreateEvent(c *gin.Context) {
 }
 
 func (h *EventHandler) GetAllEvents(c *gin.Context) {
+	userRole := c.GetString("userRole")
+
 	events, err := h.EventService.GetAllEvents(
 		c.Request.Context(),
+		userRole,
 	)
 
 	if err != nil {
@@ -62,5 +71,41 @@ func (h *EventHandler) GetAllEvents(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"events": events,
+	})
+}
+
+func (h *EventHandler) GetEventByID(c *gin.Context) {
+	eventID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || eventID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid event ID",
+		})
+		return
+	}
+
+	userRole := c.GetString("userRole")
+
+	event, err := h.EventService.GetEventByID(
+		c.Request.Context(),
+		eventID,
+		userRole,
+	)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "event not found",
+			})
+			return
+		}
+
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "failed to retrieve event",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"event": event,
 	})
 }

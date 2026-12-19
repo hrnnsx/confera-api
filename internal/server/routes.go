@@ -49,6 +49,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	events.Use(middleware.Auth(s.jwks, s.issuer))
 	{
 		events.GET("", s.eventHandler.GetAllEvents)
+		events.GET("/:id", s.eventHandler.GetEventByID)
 	}
 
 	// Committee only

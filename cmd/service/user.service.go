@@ -5,6 +5,7 @@ import (
 	"confera/cmd/repository"
 	"context"
 	"fmt"
+	"path"
 	"strings"
 )
 
@@ -37,6 +38,16 @@ func (s *UserService) UpdateProfile(ctx context.Context, req models.UpdateProfil
 
 	if req.ProfilePhoto != nil {
 		photoPath := strings.TrimSpace(*req.ProfilePhoto)
+
+		cleanPath := path.Clean(photoPath)
+
+		if cleanPath != userID && !strings.HasPrefix(cleanPath, userID+"/") {
+			return fmt.Errorf("invalid profile photo path")
+		}
+
+		if cleanPath != photoPath {
+			return fmt.Errorf("invalid profile photo path")
+		}
 
 		if !strings.HasPrefix(photoPath, userID+"/") {
 			return fmt.Errorf("invalid photo profile path.")
