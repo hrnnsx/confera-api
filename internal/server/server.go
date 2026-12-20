@@ -33,6 +33,8 @@ type Server struct {
 	eventDocumentHandler *handler.EventDocumentHandler
 	reviewHandler        *handler.ReviewHandler
 	certificateHandler   *handler.CertificateHandler
+	sessionHandler       *handler.SessionHandler
+	agendaHandler        *handler.AgendaHandler
 }
 
 func NewServer() *http.Server {
@@ -140,6 +142,16 @@ func NewServer() *http.Server {
 	certificateService := &services.CertificateService{CertificateRepo: certificateRepo, StorageRepo: certificateStorageRepo}
 	certificateHandler := &handler.CertificateHandler{CertificateService: certificateService}
 
+	// ** Session dependencies
+	sessionRepo := &repository.SessionRepository{DB: db.DB()}
+	sessionService := &services.SessionService{SessionRepo: sessionRepo}
+	sessionHandler := &handler.SessionHandler{SessionService: sessionService}
+
+	// ** Agenda dependencies
+	agendaRepo := &repository.AgendaRepository{DB: db.DB()}
+	agendaService := &services.AgendaService{AgendaRepo: agendaRepo}
+	agendaHandler := &handler.AgendaHandler{AgendaService: agendaService}
+
 	app := &Server{
 		port:   port,
 		db:     db,
@@ -156,6 +168,8 @@ func NewServer() *http.Server {
 		eventDocumentHandler: documentHandler,
 		reviewHandler:        reviewHandler,
 		certificateHandler:   certificateHandler,
+		sessionHandler:       sessionHandler,
+		agendaHandler:        agendaHandler,
 	}
 
 	server := &http.Server{

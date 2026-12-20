@@ -59,6 +59,12 @@ func (s *Server) RegisterRoutes() http.Handler {
 		events.GET("", s.eventHandler.GetAllEvents)
 		events.GET("/:id", s.eventHandler.GetEventByID)
 		events.GET("/:id/documents", s.eventDocumentHandler.GetByEventID)
+
+		events.GET("/:id/sessions", s.sessionHandler.GetSessionsByEvent)
+		events.GET("/:id/sessions/:session_id", s.sessionHandler.GetSessionByID)
+
+		events.GET("/:id/agendas", s.agendaHandler.GetAgendasByEvent)
+		events.GET("/:id/agendas/:agenda_id", s.agendaHandler.GetAgendaByID)
 	}
 
 	categories := r.Group("/api/categories")
@@ -118,6 +124,17 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 		committeeEvents.POST("/:id/documents", s.eventDocumentHandler.Upload)
 		committeeEvents.DELETE("/documents/:id", s.eventDocumentHandler.Delete)
+
+		committeeEvents.POST("/:id/sessions", s.sessionHandler.CreateSession)
+		committeeEvents.PATCH("/:id/sessions/:session_id", s.sessionHandler.UpdateSession)
+		committeeEvents.DELETE("/:id/sessions/:session_id", s.sessionHandler.DeleteSession)
+
+		committeeEvents.POST("/:id/sessions/:session_id/speakers", s.sessionHandler.AddSessionSpeaker)
+		committeeEvents.DELETE("/:id/sessions/:session_id/speakers/:speaker_id", s.sessionHandler.RemoveSessionSpeaker)
+
+		committeeEvents.POST("/:id/agendas", s.agendaHandler.CreateAgenda)
+		committeeEvents.PATCH("/:id/agendas/:agenda_id", s.agendaHandler.UpdateAgenda)
+		committeeEvents.DELETE("/:id/agendas/:agenda_id", s.agendaHandler.DeleteAgenda)
 	}
 
 	// ** Authenticated document downloads
