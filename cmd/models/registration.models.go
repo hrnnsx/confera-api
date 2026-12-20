@@ -6,12 +6,14 @@ import (
 )
 
 var (
-	ErrEventNotOpen           = errors.New("event is not open for registration")
-	ErrEventCapacityReached   = errors.New("event capacity has been reached")
-	ErrAlreadyRegistered      = errors.New("you are already registered for this event")
-	ErrRegistrationNotFound   = errors.New("registration not found")
-	ErrTicketNotFound         = errors.New("ticket not found")
-	ErrTicketAlreadyCheckedIn = errors.New("ticket has already been checked in")
+	ErrEventNotOpen                 = errors.New("event is not open for registration")
+	ErrEventCapacityReached         = errors.New("event capacity has been reached")
+	ErrAlreadyRegistered            = errors.New("you are already registered for this event")
+	ErrRegistrationNotFound         = errors.New("registration not found")
+	ErrRegistrationStatusNotPending = errors.New("registration is not pending")
+	ErrInvalidRegistrationStatus    = errors.New("invalid registration status")
+	ErrTicketNotFound               = errors.New("ticket not found")
+	ErrTicketAlreadyCheckedIn       = errors.New("ticket has already been checked in")
 )
 
 type TicketResponse struct {
@@ -39,6 +41,10 @@ type CreateRegistrationResponse struct {
 	Registration RegistrationResponse `json:"registration"`
 }
 
+type UpdateRegistrationStatusRequest struct {
+	Status string `json:"status" binding:"required,oneof=accepted rejected"`
+}
+
 type EventRegistrationResponse struct {
 	ID               int64      `json:"id"`
 	UserID           string     `json:"user_id"`
@@ -46,7 +52,7 @@ type EventRegistrationResponse struct {
 	IdentityNumber   *string    `json:"identity_number"`
 	Institution      *string    `json:"institution"`
 	RegistrationCode string     `json:"registration_code"`
-	TicketCode       string     `json:"ticket_code"`
+	TicketCode       *string    `json:"ticket_code,omitempty"`
 	Status           string     `json:"status"`
 	RegisteredAt     time.Time  `json:"registered_at"`
 	AttendanceStatus string     `json:"attendance_status"`

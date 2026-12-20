@@ -2,7 +2,9 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"os"
 	"testing"
 	"time"
 
@@ -12,45 +14,57 @@ import (
 )
 
 func mustStartPostgresContainer() (func(context.Context, ...testcontainers.TerminateOption) error, error) {
-	var (
+	const (
 		dbName = "database"
-		dbPwd  = "password"
 		dbUser = "user"
+		dbPwd  = "password"
 	)
 
 	dbContainer, err := postgres.Run(
 		context.Background(),
-		"postgres:latest",
+		"postgres:16-alpine",
 		postgres.WithDatabase(dbName),
 		postgres.WithUsername(dbUser),
 		postgres.WithPassword(dbPwd),
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
-				WithStartupTimeout(5*time.Second)),
+				WithStartupTimeout(30*time.Second),
+		),
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	database = dbName
-	password = dbPwd
-	username = dbUser
-
 	dbHost, err := dbContainer.Host(context.Background())
 	if err != nil {
-		return dbContainer.Terminate, err
+		dbContainer.Terminate(context.Background())
+		return nil, err
 	}
 
 	dbPort, err := dbContainer.MappedPort(context.Background(), "5432/tcp")
 	if err != nil {
-		return dbContainer.Terminate, err
+		dbContainer.Terminate(context.Background())
+		return nil, err
 	}
 
-	host = dbHost
-	port = dbPort.Port()
+	env := map[string]string{
+		"BLUEPRINT_DB_DATABASE": dbName,
+		"BLUEPRINT_DB_USERNAME": dbUser,
+		"BLUEPRINT_DB_PASSWORD": dbPwd,
+		"BLUEPRINT_DB_HOST":     dbHost,
+		"BLUEPRINT_DB_PORT":     dbPort.Port(),
+		"BLUEPRINT_DB_SCHEMA":   "public",
+	}
 
-	return dbContainer.Terminate, err
+	for key, value := range env {
+		if err := os.Setenv(key, value); err != nil {
+			dbContainer.Terminate(context.Background())
+			return nil, fmt.Errorf("set environment variable %s: %w", key, err)
+		}
+	}
+
+	return dbContainer.Terminate, nil
 }
 
 func TestMain(m *testing.M) {
@@ -59,17 +73,25 @@ func TestMain(m *testing.M) {
 		log.Fatalf("could not start postgres container: %v", err)
 	}
 
-	m.Run()
+	code := m.Run()
 
-	if teardown != nil && teardown(context.Background()) != nil {
-		log.Fatalf("could not teardown postgres container: %v", err)
+	if err := teardown(context.Background()); err != nil {
+		log.Printf("could not teardown postgres container: %v", err)
+		code = 1
 	}
+
+	os.Exit(code)
 }
 
 func TestNew(t *testing.T) {
 	srv := New()
+
 	if srv == nil {
 		t.Fatal("New() returned nil")
+	}
+
+	if srv.DB() == nil {
+		t.Fatal("New() returned a nil database connection")
 	}
 }
 
@@ -83,18 +105,18 @@ func TestHealth(t *testing.T) {
 	}
 
 	if _, ok := stats["error"]; ok {
-		t.Fatalf("expected error not to be present")
+		t.Fatal("expected error not to be present")
 	}
 
-	if stats["message"] != "It's healthy" {
-		t.Fatalf("expected message to be 'It's healthy', got %s", stats["message"])
+	if stats["message"] != "Database connection is healthy" {
+		t.Fatalf("unexpected health message: %s", stats["message"])
 	}
 }
 
-func TestClose(t *testing.T) {
+func TestZZClose(t *testing.T) {
 	srv := New()
 
-	if srv.Close() != nil {
-		t.Fatalf("expected Close() to return nil")
+	if err := srv.Close(); err != nil {
+		t.Fatalf("expected Close() to return nil, got %v", err)
 	}
 }

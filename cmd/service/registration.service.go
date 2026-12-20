@@ -26,6 +26,40 @@ func (s *RegistrationService) CreateRegistration(ctx context.Context, eventID in
 	return s.RegistrationRepo.CreateRegistration(ctx, eventID, userID)
 }
 
+func (s *RegistrationService) UpdateRegistrationStatus(
+	ctx context.Context,
+	eventID int64,
+	registrationID int64,
+	userID string,
+	status string,
+) (models.RegistrationResponse, error) {
+	if eventID <= 0 {
+		return models.RegistrationResponse{}, fmt.Errorf("invalid event ID")
+	}
+
+	if registrationID <= 0 {
+		return models.RegistrationResponse{}, fmt.Errorf("invalid registration ID")
+	}
+
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return models.RegistrationResponse{}, fmt.Errorf("user ID is required")
+	}
+
+	status = strings.TrimSpace(strings.ToLower(status))
+	if status != "accepted" && status != "rejected" {
+		return models.RegistrationResponse{}, models.ErrInvalidRegistrationStatus
+	}
+
+	return s.RegistrationRepo.UpdateRegistrationStatus(
+		ctx,
+		eventID,
+		registrationID,
+		userID,
+		status,
+	)
+}
+
 func (s *RegistrationService) GetMyRegistrations(ctx context.Context, userID string) ([]models.RegistrationResponse, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
