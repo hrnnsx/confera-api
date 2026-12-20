@@ -59,6 +59,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		participantRegistrations.POST("/events/:id/register", s.registrationHandler.CreateRegistration)
 		participantRegistrations.GET("/registrations/me", s.registrationHandler.GetMyRegistrations)
 		participantRegistrations.GET("/registrations/:id", s.registrationHandler.GetRegistrationByID)
+		participantRegistrations.GET("/attendance/me", s.attendanceHandler.GetMyAttendance)
 	}
 
 	// Committee registration management and check-in
@@ -67,6 +68,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	{
 		committeeRegistrations.GET("/events/:id/registrations", s.registrationHandler.GetEventRegistrations)
 		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
+		committeeRegistrations.GET("/events/:id/attendance", s.attendanceHandler.GetEventAttendance)
+		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
 	}
 
 	// Committee event management

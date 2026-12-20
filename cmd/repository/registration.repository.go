@@ -406,6 +406,7 @@ func (r *RegistrationRepository) CheckIn(ctx context.Context, qrToken string, us
 		&eventTitle,
 		&registrationStatus,
 	)
+
 	if err != nil {
 		return response, fmt.Errorf("find ticket: %w", err)
 	}
@@ -414,34 +415,48 @@ func (r *RegistrationRepository) CheckIn(ctx context.Context, qrToken string, us
 		return response, models.ErrTicketNotFound
 	}
 
-	var existing bool
-	err = tx.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM attendances
-			WHERE registration_id = $1
-		)
-	`, registrationID).Scan(&existing)
-	if err != nil {
-		return response, fmt.Errorf("check attendance: %w", err)
-	}
+	var existingStatus string
 
-	if existing {
-		return response, models.ErrTicketAlreadyCheckedIn
-	}
+	err = tx.QueryRowContext(ctx, `
+		SELECT status
+		FROM attendances
+		WHERE registration_id = $1
+		FOR UPDATE
+	`, registrationID).Scan(&existingStatus)
 
 	var checkedInAt time.Time
-	err = tx.QueryRowContext(ctx, `
-		INSERT INTO attendances (
-			registration_id,
-			checked_in_at,
-			status
-		)
-		VALUES ($1, NOW(), 'present')
-		RETURNING checked_in_at
-	`, registrationID).Scan(&checkedInAt)
+
+	switch {
+	case err == sql.ErrNoRows:
+		err = tx.QueryRowContext(ctx, `
+			INSERT INTO attendances (
+				registration_id,
+				checked_in_at,
+				status
+			)
+			VALUES ($1, NOW(), 'present')
+			RETURNING checked_in_at
+		`, registrationID).Scan(&checkedInAt)
+
+	case err != nil:
+		return response, fmt.Errorf("get existing attendance: %w", err)
+
+	case existingStatus == "present":
+		return response, models.ErrTicketAlreadyCheckedIn
+
+	default:
+		err = tx.QueryRowContext(ctx, `
+			UPDATE attendances
+			SET
+				status = 'present',
+				checked_in_at = NOW()
+			WHERE registration_id = $1
+			RETURNING checked_in_at
+		`, registrationID).Scan(&checkedInAt)
+	}
+
 	if err != nil {
-		return response, fmt.Errorf("create attendance: %w", err)
+		return response, fmt.Errorf("update check-in attendance: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
