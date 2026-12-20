@@ -29,6 +29,43 @@ func randomToken(bytesLength int) (string, error) {
 	), nil
 }
 
+func createTicket(ctx context.Context, tx *sql.Tx, registrationID int64) (models.TicketResponse, error) {
+	var ticket models.TicketResponse
+
+	ticketCode, err := randomToken(6)
+	if err != nil {
+		return ticket, err
+	}
+
+	qrBytes := make([]byte, 32)
+	if _, err := rand.Read(qrBytes); err != nil {
+		return ticket, fmt.Errorf("generate QR token: %w", err)
+	}
+
+	qrToken := base64.RawURLEncoding.EncodeToString(qrBytes)
+	ticketCode = "TKT-" + ticketCode
+
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO tickets (
+			registration_id,
+			ticket_code,
+			qr_token
+		)
+		VALUES ($1, $2, $3)
+		RETURNING id, ticket_code, qr_token, issued_at
+	`, registrationID, ticketCode, qrToken).Scan(
+		&ticket.ID,
+		&ticket.TicketCode,
+		&ticket.QRToken,
+		&ticket.IssuedAt,
+	)
+	if err != nil {
+		return ticket, fmt.Errorf("create ticket: %w", err)
+	}
+
+	return ticket, nil
+}
+
 func (r *RegistrationRepository) CreateRegistration(ctx context.Context, eventID int64, userID string) (models.RegistrationResponse, error) {
 	var response models.RegistrationResponse
 
@@ -88,7 +125,8 @@ func (r *RegistrationRepository) CreateRegistration(ctx context.Context, eventID
 		err = tx.QueryRowContext(ctx, `
 			SELECT COUNT(*)
 			FROM registrations
-			WHERE event_id = $1 AND status = 'accepted'
+			WHERE event_id = $1
+			  AND status IN ('pending', 'accepted')
 		`, eventID).Scan(&registered)
 		if err != nil {
 			return response, fmt.Errorf("count event registrations: %w", err)
@@ -105,7 +143,6 @@ func (r *RegistrationRepository) CreateRegistration(ctx context.Context, eventID
 	}
 	registrationCode = "REG-" + registrationCode
 
-	var registrationID int64
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO registrations (
 			user_id,
@@ -113,64 +150,130 @@ func (r *RegistrationRepository) CreateRegistration(ctx context.Context, eventID
 			registration_code,
 			status
 		)
-		VALUES ($1, $2, $3, 'accepted')
+		VALUES ($1, $2, $3, 'pending')
 		RETURNING id, registered_at
 	`, userID, eventID, registrationCode).Scan(
-		&registrationID,
+		&response.ID,
 		&response.RegisteredAt,
 	)
 	if err != nil {
 		return response, fmt.Errorf("create registration: %w", err)
 	}
 
-	ticketCode, err := randomToken(6)
-	if err != nil {
-		return response, err
-	}
-
-	qrBytes := make([]byte, 32)
-	if _, err := rand.Read(qrBytes); err != nil {
-		return response, fmt.Errorf("generate QR token: %w", err)
-	}
-
-	qrToken := base64.RawURLEncoding.EncodeToString(qrBytes)
-	ticketCode = "TKT-" + ticketCode
-
-	var ticket models.TicketResponse
-	err = tx.QueryRowContext(ctx, `
-		INSERT INTO tickets (
-			registration_id,
-			ticket_code,
-			qr_token
-		)
-		VALUES ($1, $2, $3)
-		RETURNING id, ticket_code, qr_token, issued_at
-	`, registrationID, ticketCode, qrToken).Scan(
-		&ticket.ID,
-		&ticket.TicketCode,
-		&ticket.QRToken,
-		&ticket.IssuedAt,
-	)
-	if err != nil {
-		return response, fmt.Errorf("create ticket: %w", err)
-	}
-
 	if err := tx.Commit(); err != nil {
 		return response, fmt.Errorf("commit registration transaction: %w", err)
 	}
 
-	response = models.RegistrationResponse{
-		ID:               registrationID,
-		EventID:          eventID,
-		EventTitle:       eventTitle,
-		EventStartsAt:    startsAt,
-		EventEndsAt:      endsAt,
-		EventLocation:    location,
-		RegistrationCode: registrationCode,
-		Status:           "accepted",
-		RegisteredAt:     response.RegisteredAt,
-		Ticket:           &ticket,
+	response.EventID = eventID
+	response.EventTitle = eventTitle
+	response.EventStartsAt = startsAt
+	response.EventEndsAt = endsAt
+	response.EventLocation = location
+	response.RegistrationCode = registrationCode
+	response.Status = "pending"
+
+	return response, nil
+}
+
+func (r *RegistrationRepository) UpdateRegistrationStatus(
+	ctx context.Context,
+	eventID int64,
+	registrationID int64,
+	userID string,
+	status string,
+) (models.RegistrationResponse, error) {
+	var response models.RegistrationResponse
+
+	if status != "accepted" && status != "rejected" {
+		return response, models.ErrInvalidRegistrationStatus
 	}
+
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return response, fmt.Errorf("begin registration status transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	var ownerID string
+	var eventTitle string
+	var startsAt time.Time
+	var endsAt time.Time
+	var location *string
+
+	err = tx.QueryRowContext(ctx, `
+		SELECT created_by, title, starts_at, ends_at, location
+		FROM events
+		WHERE id = $1
+		FOR UPDATE
+	`, eventID).Scan(
+		&ownerID,
+		&eventTitle,
+		&startsAt,
+		&endsAt,
+		&location,
+	)
+	if err != nil {
+		return response, fmt.Errorf("get event for registration approval: %w", err)
+	}
+
+	if ownerID != userID {
+		return response, models.ErrEventNotOwned
+	}
+
+	var registrationCode string
+	var registeredAt time.Time
+	var currentStatus string
+	var registrationUserID string
+
+	err = tx.QueryRowContext(ctx, `
+		SELECT user_id, registration_code, status, registered_at
+		FROM registrations
+		WHERE id = $1 AND event_id = $2
+		FOR UPDATE
+	`, registrationID, eventID).Scan(
+		&registrationUserID,
+		&registrationCode,
+		&currentStatus,
+		&registeredAt,
+	)
+	if err != nil {
+		return response, fmt.Errorf("get registration for status update: %w", err)
+	}
+
+	if currentStatus != "pending" {
+		return response, models.ErrRegistrationStatusNotPending
+	}
+
+	_, err = tx.ExecContext(ctx, `
+		UPDATE registrations
+		SET status = $1, updated_at = NOW()
+		WHERE id = $2
+	`, status, registrationID)
+	if err != nil {
+		return response, fmt.Errorf("update registration status: %w", err)
+	}
+
+	if status == "accepted" {
+		ticket, err := createTicket(ctx, tx, registrationID)
+		if err != nil {
+			return response, err
+		}
+		response.Ticket = &ticket
+	}
+
+	if err := tx.Commit(); err != nil {
+		return response, fmt.Errorf("commit registration status transaction: %w", err)
+	}
+
+	response.ID = registrationID
+	response.EventID = eventID
+	response.EventTitle = eventTitle
+	response.EventStartsAt = startsAt
+	response.EventEndsAt = endsAt
+	response.EventLocation = location
+	response.RegistrationCode = registrationCode
+	response.Status = status
+	response.RegisteredAt = registeredAt
 
 	return response, nil
 }
@@ -334,7 +437,7 @@ func (r *RegistrationRepository) GetEventRegistrations(ctx context.Context, even
 			a.checked_in_at
 		FROM registrations r
 		JOIN profiles p ON p.id = r.user_id
-		JOIN tickets t ON t.registration_id = r.id
+		LEFT JOIN tickets t ON t.registration_id = r.id
 		LEFT JOIN attendances a ON a.registration_id = r.id
 		WHERE r.event_id = $1
 		ORDER BY r.registered_at ASC

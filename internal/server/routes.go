@@ -109,6 +109,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
 		committeeRegistrations.POST("/certificates", s.certificateHandler.Issue)
 		committeeRegistrations.GET("/events/:id/reviews", s.reviewHandler.GetEventReviews)
+		committeeRegistrations.PATCH("/events/:id/registrations/:registration_id/status", s.registrationHandler.UpdateRegistrationStatus)
 	}
 
 	// ** Committee event management
