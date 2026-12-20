@@ -50,6 +50,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	{
 		events.GET("", s.eventHandler.GetAllEvents)
 		events.GET("/:id", s.eventHandler.GetEventByID)
+		events.GET("/:id/documents", s.eventDocumentHandler.GetByEventID)
 	}
 
 	// participant registration and ticket access
@@ -79,8 +80,18 @@ func (s *Server) RegisterRoutes() http.Handler {
 		committeeEvents.POST("", s.eventHandler.CreateEvent)
 		committeeEvents.PATCH("/:id", s.eventHandler.UpdateEvent)
 		committeeEvents.DELETE("/:id", s.eventHandler.DeleteEvent)
+
 		committeeEvents.PATCH("/:id/status", s.eventHandler.UpdateEventStatus)
 		committeeEvents.PATCH("/:id/complete", s.eventHandler.CompleteEvent)
+
+		committeeEvents.POST("/:id/documents", s.eventDocumentHandler.Upload)
+		committeeEvents.DELETE("/documents/:id", s.eventDocumentHandler.Delete)
+	}
+
+	documents := r.Group("/api/documents")
+	documents.Use(middleware.Auth(s.jwks, s.issuer))
+	{
+		documents.GET("/:id/download", s.eventDocumentHandler.Download)
 	}
 
 	return r
