@@ -12,10 +12,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173"}, // Add your frontend URL
+		AllowOrigins:     []string{"http://localhost:5173"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type"},
-		AllowCredentials: true, // Enable cookies/auth
+		AllowCredentials: true,
 	}))
 
 	r.GET("/", s.HelloWorldHandler)
@@ -28,7 +28,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		auth.POST("/login", s.authHandler.Login)
 	}
 
-	// all user
+	// all authenticated users
 	user := r.Group("/api/user")
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{
@@ -44,7 +44,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		admin.PATCH("/users/role", s.adminHandler.UpdateUserRole)
 	}
 
-	// Public to authenticated users
+	// authenticated event browsing
 	events := r.Group("/api/events")
 	events.Use(middleware.Auth(s.jwks, s.issuer))
 	{
@@ -52,7 +52,24 @@ func (s *Server) RegisterRoutes() http.Handler {
 		events.GET("/:id", s.eventHandler.GetEventByID)
 	}
 
-	// Committee only
+	// participant registration and ticket access
+	participantRegistrations := r.Group("/api")
+	participantRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("participant"))
+	{
+		participantRegistrations.POST("/events/:id/register", s.registrationHandler.CreateRegistration)
+		participantRegistrations.GET("/registrations/me", s.registrationHandler.GetMyRegistrations)
+		participantRegistrations.GET("/registrations/:id", s.registrationHandler.GetRegistrationByID)
+	}
+
+	// Committee registration management and check-in
+	committeeRegistrations := r.Group("/api")
+	committeeRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
+	{
+		committeeRegistrations.GET("/events/:id/registrations", s.registrationHandler.GetEventRegistrations)
+		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
+	}
+
+	// Committee event management
 	committeeEvents := r.Group("/api/events")
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{

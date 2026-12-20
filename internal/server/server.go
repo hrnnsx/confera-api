@@ -23,10 +23,11 @@ type Server struct {
 	jwks   keyfunc.Keyfunc
 	issuer string
 
-	authHandler  *handler.AuthHandler
-	userHandler  *handler.UserHandler
-	adminHandler *handler.AdminHandler
-	eventHandler *handler.EventHandler
+	authHandler         *handler.AuthHandler
+	userHandler         *handler.UserHandler
+	adminHandler        *handler.AdminHandler
+	eventHandler        *handler.EventHandler
+	registrationHandler *handler.RegistrationHandler
 }
 
 func NewServer() *http.Server {
@@ -78,16 +79,22 @@ func NewServer() *http.Server {
 	eventService := &services.EventService{EventRepo: eventRepo}
 	eventHandler := &handler.EventHandler{EventService: eventService}
 
+	// ** Registration Dependancies
+	registrationRepo := &repository.RegistrationRepository{DB: db.DB()}
+	registrationService := &services.RegistrationService{RegistrationRepo: registrationRepo}
+	registrationHandler := &handler.RegistrationHandler{RegistrationService: registrationService}
+
 	NewServer := &Server{
 		port:   port,
 		db:     db,
 		jwks:   jwks,
 		issuer: supabaseURL + "/auth/v1",
 
-		authHandler:  authHandler,
-		userHandler:  userHandler,
-		adminHandler: adminHandler,
-		eventHandler: eventHandler,
+		authHandler:         authHandler,
+		userHandler:         userHandler,
+		adminHandler:        adminHandler,
+		eventHandler:        eventHandler,
+		registrationHandler: registrationHandler,
 	}
 
 	// Declare Server config
