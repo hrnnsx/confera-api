@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -226,4 +227,39 @@ func (s *EventService) CompleteEvent(ctx context.Context, eventID int64) error {
 	}
 
 	return s.EventRepo.CompleteEvent(ctx, eventID)
+}
+
+func (s *EventService) UpdateEventStatus(ctx context.Context, eventID int64, userID string, userRole string, newStatus string) error {
+	if eventID <= 0 {
+		return errors.New("invalid event ID")
+	}
+
+	if userID == "" {
+		return errors.New("user ID is required")
+	}
+
+	if userRole != "committee" {
+		return errors.New("only committee can update event status")
+	}
+
+	newStatus = strings.TrimSpace(strings.ToLower(newStatus))
+
+	allowedStatuses := map[string]bool{
+		"draft":     true,
+		"published": true,
+		"cancelled": true,
+		"completed": true,
+	}
+
+	if !allowedStatuses[newStatus] {
+		return models.ErrInvalidEventStatus
+	}
+
+	return s.EventRepo.UpdateEventStatus(
+		ctx,
+		eventID,
+		userID,
+		userRole,
+		newStatus,
+	)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"confera/cmd/models"
 	"confera/cmd/service"
@@ -276,5 +277,70 @@ func (h *EventHandler) CompleteEvent(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "event completed successfully",
+	})
+}
+
+func (h *EventHandler) UpdateEventStatus(c *gin.Context) {
+	eventID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || eventID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"message": "invalid event ID",
+		})
+		return
+	}
+
+	var req models.UpdateEventStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"message": "invalid request body",
+		})
+		return
+	}
+
+	userID := c.GetString("userID")
+	userRole := c.GetString("userRole")
+
+	err = h.EventService.UpdateEventStatus(
+		c.Request.Context(),
+		eventID,
+		userID,
+		userRole,
+		req.Status,
+	)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, models.ErrInvalidEventStatus):
+			c.JSON(http.StatusBadRequest, gin.H{
+				"message": err.Error(),
+			})
+
+		case errors.Is(err, models.ErrInvalidStatusTransition):
+			c.JSON(http.StatusConflict, gin.H{
+				"message": err.Error(),
+			})
+
+		case errors.Is(err, models.ErrEventStatusNotAllowed):
+			c.JSON(http.StatusForbidden, gin.H{
+				"message": err.Error(),
+			})
+
+		case errors.Is(err, sql.ErrNoRows):
+			c.JSON(http.StatusNotFound, gin.H{
+				"message": "event not found",
+			})
+
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"message": "failed to update event status",
+			})
+		}
+
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "event status updated successfully",
+		"status":  strings.TrimSpace(strings.ToLower(req.Status)),
 	})
 }
