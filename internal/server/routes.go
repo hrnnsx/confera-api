@@ -21,6 +21,12 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.GET("/", s.HelloWorldHandler)
 	r.GET("/health", s.healthHandler)
 
+	// public
+	r.GET(
+		"/api/certificates/verify/:code",
+		s.certificateHandler.Verify,
+	)
+
 	// authentication
 	auth := r.Group("/api/auth")
 	{
@@ -61,6 +67,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 		participantRegistrations.GET("/registrations/me", s.registrationHandler.GetMyRegistrations)
 		participantRegistrations.GET("/registrations/:id", s.registrationHandler.GetRegistrationByID)
 		participantRegistrations.GET("/attendance/me", s.attendanceHandler.GetMyAttendance)
+		participantRegistrations.GET("/certificates/me", s.certificateHandler.GetMyCertificates)
+		participantRegistrations.GET("/certificates/:id/download", s.certificateHandler.GetMyCertificateDownloadURL)
 	}
 
 	// participant reviews
@@ -81,6 +89,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
 		committeeRegistrations.GET("/events/:id/attendance", s.attendanceHandler.GetEventAttendance)
 		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
+		committeeRegistrations.POST("/certificates", s.certificateHandler.Issue)
 	}
 
 	// committee event management

@@ -31,6 +31,7 @@ type Server struct {
 	attendanceHandler    *handler.AttendanceHandler
 	eventDocumentHandler *handler.EventDocumentHandler
 	reviewHandler        *handler.ReviewHandler
+	certificateHandler   *handler.CertificateHandler
 }
 
 func NewServer() *http.Server {
@@ -63,6 +64,18 @@ func NewServer() *http.Server {
 	if storageBucket == "" {
 		storageBucket = "event-documents"
 	}
+
+	// ** certificate storage
+	certificateBucket := os.Getenv("SUPABASE_CERTIFICATE_STORAGE_BUCKET")
+	if certificateBucket == "" {
+		certificateBucket = "event-certificates"
+	}
+
+	certificateStorageRepo := repository.NewStorageRepository(
+		os.Getenv("SUPABASE_URL"),
+		os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),
+		certificateBucket,
+	)
 
 	db := database.New()
 
@@ -113,6 +126,12 @@ func NewServer() *http.Server {
 	reviewService := &services.ReviewService{ReviewRepo: reviewRepo}
 	reviewHandler := &handler.ReviewHandler{ReviewService: reviewService}
 
+	// ** Certificate Dependancies
+	certificateRepo := &repository.CertificateRepository{DB: db.DB()}
+	certificateService := &services.CertificateService{
+		CertificateRepo: certificateRepo, StorageRepo: certificateStorageRepo}
+	certificateHandler := &handler.CertificateHandler{CertificateService: certificateService}
+
 	NewServer := &Server{
 		port:   port,
 		db:     db,
@@ -127,6 +146,7 @@ func NewServer() *http.Server {
 		attendanceHandler:    attendanceHandler,
 		eventDocumentHandler: documentHandler,
 		reviewHandler:        reviewHandler,
+		certificateHandler:   certificateHandler,
 	}
 
 	// Declare Server config
