@@ -63,7 +63,17 @@ func (s *Server) RegisterRoutes() http.Handler {
 		participantRegistrations.GET("/attendance/me", s.attendanceHandler.GetMyAttendance)
 	}
 
-	// Committee registration management and check-in
+	// participant reviews
+	participantReviews := r.Group("/api/reviews")
+	participantReviews.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("participant"))
+	{
+		participantReviews.POST("", s.reviewHandler.CreateReview)
+		participantReviews.GET("/me", s.reviewHandler.GetMyReviews)
+		participantReviews.PATCH("/:id", s.reviewHandler.UpdateReview)
+		participantReviews.DELETE("/:id", s.reviewHandler.DeleteReview)
+	}
+
+	// committee registration management and check-in
 	committeeRegistrations := r.Group("/api")
 	committeeRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
@@ -73,7 +83,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
 	}
 
-	// Committee event management
+	// committee event management
 	committeeEvents := r.Group("/api/events")
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
@@ -86,6 +96,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 		committeeEvents.POST("/:id/documents", s.eventDocumentHandler.Upload)
 		committeeEvents.DELETE("/documents/:id", s.eventDocumentHandler.Delete)
+
+		committeeRegistrations.GET("/events/:id/reviews", s.reviewHandler.GetEventReviews)
 	}
 
 	documents := r.Group("/api/documents")

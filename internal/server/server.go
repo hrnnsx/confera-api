@@ -30,6 +30,7 @@ type Server struct {
 	registrationHandler  *handler.RegistrationHandler
 	attendanceHandler    *handler.AttendanceHandler
 	eventDocumentHandler *handler.EventDocumentHandler
+	reviewHandler        *handler.ReviewHandler
 }
 
 func NewServer() *http.Server {
@@ -107,6 +108,11 @@ func NewServer() *http.Server {
 	documentService := &services.EventDocumentService{DocumentRepo: documentRepo, StorageRepo: storageRepo}
 	documentHandler := &handler.EventDocumentHandler{DocumentService: documentService}
 
+	// ** Review dependencies
+	reviewRepo := &repository.ReviewRepository{DB: db.DB()}
+	reviewService := &services.ReviewService{ReviewRepo: reviewRepo}
+	reviewHandler := &handler.ReviewHandler{ReviewService: reviewService}
+
 	NewServer := &Server{
 		port:   port,
 		db:     db,
@@ -120,6 +126,7 @@ func NewServer() *http.Server {
 		registrationHandler:  registrationHandler,
 		attendanceHandler:    attendanceHandler,
 		eventDocumentHandler: documentHandler,
+		reviewHandler:        reviewHandler,
 	}
 
 	// Declare Server config
