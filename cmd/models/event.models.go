@@ -7,12 +7,13 @@ import (
 
 // error handling msg
 var (
-	ErrEventNotOwned           = errors.New("event does not belong to this user")
-	ErrEventAlreadyCompleted   = errors.New("event is already completed")
-	ErrEventCancelled          = errors.New("cancelled event cannot be completed")
-	ErrInvalidEventStatus      = errors.New("invalid event status")
-	ErrInvalidStatusTransition = errors.New("invalid event status transition")
-	ErrEventStatusNotAllowed   = errors.New("not allowed to change event status")
+	ErrEventNotOwned                   = errors.New("event does not belong to this user")
+	ErrEventAlreadyCompleted           = errors.New("event is already completed")
+	ErrEventCancelled                  = errors.New("cancelled event cannot be completed")
+	ErrInvalidEventStatus              = errors.New("invalid event status")
+	ErrInvalidStatusTransition         = errors.New("invalid event status transition")
+	ErrEventStatusNotAllowed           = errors.New("not allowed to change event status")
+	ErrEventCapacityBelowRegistrations = errors.New("event capacity cannot be lower than the number of active registrations")
 )
 
 type CreateEventRequest struct {

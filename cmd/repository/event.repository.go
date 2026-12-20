@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"confera/cmd/models"
 )
@@ -368,7 +369,83 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 	return event, nil
 }
 
-func (r *EventRepository) UpdateEvent(ctx context.Context, eventID int64, userID string, req models.UpdateEventRequest) error {
+func (r *EventRepository) UpdateEvent(
+	ctx context.Context,
+	eventID int64,
+	userID string,
+	req models.UpdateEventRequest,
+) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin update event transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	var (
+		currentStartsAt time.Time
+		currentEndsAt   time.Time
+		currentCapacity sql.NullInt64
+		createdBy       string
+	)
+
+	err = tx.QueryRowContext(ctx, `
+        SELECT
+            starts_at,
+            ends_at,
+            capacity,
+            created_by
+        FROM events
+        WHERE id = $1
+        FOR UPDATE
+    `, eventID).Scan(
+		&currentStartsAt,
+		&currentEndsAt,
+		&currentCapacity,
+		&createdBy,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	if createdBy != userID {
+		return models.ErrEventNotOwned
+	}
+
+	newStartsAt := currentStartsAt
+	newEndsAt := currentEndsAt
+
+	if req.StartsAt != nil {
+		newStartsAt = *req.StartsAt
+	}
+
+	if req.EndsAt != nil {
+		newEndsAt = *req.EndsAt
+	}
+
+	if !newEndsAt.After(newStartsAt) {
+		return fmt.Errorf("event end time must be after start time")
+	}
+
+	if req.Capacity != nil {
+		var activeRegistrations int64
+
+		err = tx.QueryRowContext(ctx, `
+            SELECT COUNT(*)
+            FROM registrations
+            WHERE event_id = $1
+              AND status IN ('pending', 'accepted')
+        `, eventID).Scan(&activeRegistrations)
+
+		if err != nil {
+			return fmt.Errorf("count active registrations: %w", err)
+		}
+
+		if int64(*req.Capacity) < activeRegistrations {
+			return models.ErrEventCapacityBelowRegistrations
+		}
+	}
+
 	var (
 		sets []string
 		args []any
@@ -376,81 +453,71 @@ func (r *EventRepository) UpdateEvent(ctx context.Context, eventID int64, userID
 
 	addField := func(column string, value any) {
 		args = append(args, value)
-		sets = append(sets, fmt.Sprintf("%s = $%d", column, len(args)))
+		sets = append(
+			sets,
+			fmt.Sprintf("%s = $%d", column, len(args)),
+		)
 	}
 
 	if req.CategoryID != nil {
 		addField("category_id", *req.CategoryID)
 	}
+
 	if req.Title != nil {
 		addField("title", *req.Title)
 	}
+
 	if req.Organizer != nil {
 		addField("organizer", *req.Organizer)
 	}
+
 	if req.Theme != nil {
 		addField("theme", *req.Theme)
 	}
+
 	if req.Description != nil {
 		addField("description", *req.Description)
 	}
+
 	if req.StartsAt != nil {
 		addField("starts_at", *req.StartsAt)
 	}
+
 	if req.EndsAt != nil {
 		addField("ends_at", *req.EndsAt)
 	}
+
 	if req.Location != nil {
 		addField("location", *req.Location)
 	}
+
 	if req.Capacity != nil {
 		addField("capacity", *req.Capacity)
 	}
 
-	args = append(args, eventID, userID)
+	if len(sets) == 0 {
+		return fmt.Errorf("at least one field must be provided")
+	}
+
+	args = append(args, eventID)
 
 	query := fmt.Sprintf(`
         UPDATE events
-        SET %s
-        WHERE id = $%d AND created_by = $%d
-    `, strings.Join(sets, ", "), len(args)-1, len(args))
+        SET %s,
+            updated_at = NOW()
+        WHERE id = $%d
+    `, strings.Join(sets, ", "), len(args))
 
-	tx, err := r.DB.BeginTx(ctx, nil)
+	_, err = tx.ExecContext(ctx, query, args...)
 	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	result, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
-		return err
+		return fmt.Errorf("update event: %w", err)
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit update event transaction: %w", err)
 	}
 
-	if affected == 0 {
-		var exists bool
-
-		err := tx.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM events WHERE id = $1)`,
-			eventID,
-		).Scan(&exists)
-
-		if err != nil {
-			return err
-		}
-
-		if !exists {
-			return sql.ErrNoRows
-		}
-
-		return models.ErrEventNotOwned
-	}
-
-	return tx.Commit()
+	return nil
 }
 
 func (r *EventRepository) DeleteEvent(ctx context.Context, eventID int64, userID string) error {
@@ -537,10 +604,16 @@ func (r *EventRepository) CompleteEvent(ctx context.Context, eventID int64) erro
 	return nil
 }
 
-func (r *EventRepository) UpdateEventStatus(ctx context.Context, eventID int64, userID string, userRole string, newStatus string) error {
+func (r *EventRepository) UpdateEventStatus(
+	ctx context.Context,
+	eventID int64,
+	userID string,
+	userRole string,
+	newStatus string,
+) error {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("begin update event status transaction: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -550,14 +623,18 @@ func (r *EventRepository) UpdateEventStatus(ctx context.Context, eventID int64, 
 	)
 
 	err = tx.QueryRowContext(ctx, `
-		SELECT status, created_by
-		FROM events
-		WHERE id = $1
-		FOR UPDATE
-	`, eventID).Scan(&currentStatus, &createdBy)
+        SELECT status, created_by
+        FROM events
+        WHERE id = $1
+        FOR UPDATE
+    `, eventID).Scan(&currentStatus, &createdBy)
 
 	if err != nil {
 		return err
+	}
+
+	if currentStatus == "completed" || currentStatus == "cancelled" {
+		return models.ErrInvalidStatusTransition
 	}
 
 	if newStatus == "completed" {
@@ -578,26 +655,27 @@ func (r *EventRepository) UpdateEventStatus(ctx context.Context, eventID int64, 
 
 		case "published":
 			allowed = newStatus == "cancelled"
-
-		case "completed", "cancelled":
-			allowed = true
 		}
 
-		if !allowed || currentStatus == newStatus {
+		if !allowed {
 			return models.ErrInvalidStatusTransition
 		}
 	}
 
 	_, err = tx.ExecContext(ctx, `
-		UPDATE events
-		SET status = $1,
-		    updated_at = NOW()
-		WHERE id = $2
-	`, newStatus, eventID)
+        UPDATE events
+        SET status = $1,
+            updated_at = NOW()
+        WHERE id = $2
+    `, newStatus, eventID)
 
 	if err != nil {
-		return err
+		return fmt.Errorf("update event status: %w", err)
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit event status transaction: %w", err)
+	}
+
+	return nil
 }
