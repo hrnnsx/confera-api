@@ -12,10 +12,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173"}, // Add your frontend URL
+		AllowOrigins:     []string{"http://localhost:5173"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type"},
-		AllowCredentials: true, // Enable cookies/auth
+		AllowCredentials: true,
 	}))
 
 	r.GET("/", s.HelloWorldHandler)
@@ -28,7 +28,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		auth.POST("/login", s.authHandler.Login)
 	}
 
-	// all user
+	// all authenticated users
 	user := r.Group("/api/user")
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{
@@ -44,22 +44,54 @@ func (s *Server) RegisterRoutes() http.Handler {
 		admin.PATCH("/users/role", s.adminHandler.UpdateUserRole)
 	}
 
-	// Public to authenticated users
+	// authenticated event browsing
 	events := r.Group("/api/events")
 	events.Use(middleware.Auth(s.jwks, s.issuer))
 	{
 		events.GET("", s.eventHandler.GetAllEvents)
 		events.GET("/:id", s.eventHandler.GetEventByID)
+		events.GET("/:id/documents", s.eventDocumentHandler.GetByEventID)
 	}
 
-	// Committee only
+	// participant registration and ticket access
+	participantRegistrations := r.Group("/api")
+	participantRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("participant"))
+	{
+		participantRegistrations.POST("/events/:id/register", s.registrationHandler.CreateRegistration)
+		participantRegistrations.GET("/registrations/me", s.registrationHandler.GetMyRegistrations)
+		participantRegistrations.GET("/registrations/:id", s.registrationHandler.GetRegistrationByID)
+		participantRegistrations.GET("/attendance/me", s.attendanceHandler.GetMyAttendance)
+	}
+
+	// Committee registration management and check-in
+	committeeRegistrations := r.Group("/api")
+	committeeRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
+	{
+		committeeRegistrations.GET("/events/:id/registrations", s.registrationHandler.GetEventRegistrations)
+		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
+		committeeRegistrations.GET("/events/:id/attendance", s.attendanceHandler.GetEventAttendance)
+		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
+	}
+
+	// Committee event management
 	committeeEvents := r.Group("/api/events")
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
 		committeeEvents.POST("", s.eventHandler.CreateEvent)
 		committeeEvents.PATCH("/:id", s.eventHandler.UpdateEvent)
 		committeeEvents.DELETE("/:id", s.eventHandler.DeleteEvent)
+
+		committeeEvents.PATCH("/:id/status", s.eventHandler.UpdateEventStatus)
 		committeeEvents.PATCH("/:id/complete", s.eventHandler.CompleteEvent)
+
+		committeeEvents.POST("/:id/documents", s.eventDocumentHandler.Upload)
+		committeeEvents.DELETE("/documents/:id", s.eventDocumentHandler.Delete)
+	}
+
+	documents := r.Group("/api/documents")
+	documents.Use(middleware.Auth(s.jwks, s.issuer))
+	{
+		documents.GET("/:id/download", s.eventDocumentHandler.Download)
 	}
 
 	return r

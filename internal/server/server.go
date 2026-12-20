@@ -23,10 +23,13 @@ type Server struct {
 	jwks   keyfunc.Keyfunc
 	issuer string
 
-	authHandler  *handler.AuthHandler
-	userHandler  *handler.UserHandler
-	adminHandler *handler.AdminHandler
-	eventHandler *handler.EventHandler
+	authHandler          *handler.AuthHandler
+	userHandler          *handler.UserHandler
+	adminHandler         *handler.AdminHandler
+	eventHandler         *handler.EventHandler
+	registrationHandler  *handler.RegistrationHandler
+	attendanceHandler    *handler.AttendanceHandler
+	eventDocumentHandler *handler.EventDocumentHandler
 }
 
 func NewServer() *http.Server {
@@ -48,6 +51,16 @@ func NewServer() *http.Server {
 	supabaseURL := os.Getenv("SUPABASE_URL")
 	if supabaseURL == "" {
 		log.Fatal("SUPABASE_URL is not configured")
+	}
+
+	serviceRoleKey := os.Getenv("SUPABASE_SERVICE_ROLE_KEY")
+	if serviceRoleKey == "" {
+		log.Fatal("SUPABASE_SERVICE_ROLE_KEY is not configured")
+	}
+
+	storageBucket := os.Getenv("SUPABASE_STORAGE_BUCKET")
+	if storageBucket == "" {
+		storageBucket = "event-documents"
 	}
 
 	db := database.New()
@@ -78,16 +91,35 @@ func NewServer() *http.Server {
 	eventService := &services.EventService{EventRepo: eventRepo}
 	eventHandler := &handler.EventHandler{EventService: eventService}
 
+	// ** Registration Dependancies
+	registrationRepo := &repository.RegistrationRepository{DB: db.DB()}
+	registrationService := &services.RegistrationService{RegistrationRepo: registrationRepo}
+	registrationHandler := &handler.RegistrationHandler{RegistrationService: registrationService}
+
+	// ** Attendance Dependancies
+	attendanceRepo := &repository.AttendanceRepository{DB: db.DB()}
+	attendanceService := &services.AttendanceService{AttendanceRepo: attendanceRepo}
+	attendanceHandler := &handler.AttendanceHandler{AttendanceService: attendanceService}
+
+	// ** Documents Dependancies
+	documentRepo := &repository.EventDocumentRepository{DB: db.DB()}
+	storageRepo := repository.NewStorageRepository(supabaseURL, serviceRoleKey, storageBucket)
+	documentService := &services.EventDocumentService{DocumentRepo: documentRepo, StorageRepo: storageRepo}
+	documentHandler := &handler.EventDocumentHandler{DocumentService: documentService}
+
 	NewServer := &Server{
 		port:   port,
 		db:     db,
 		jwks:   jwks,
 		issuer: supabaseURL + "/auth/v1",
 
-		authHandler:  authHandler,
-		userHandler:  userHandler,
-		adminHandler: adminHandler,
-		eventHandler: eventHandler,
+		authHandler:          authHandler,
+		userHandler:          userHandler,
+		adminHandler:         adminHandler,
+		eventHandler:         eventHandler,
+		registrationHandler:  registrationHandler,
+		attendanceHandler:    attendanceHandler,
+		eventDocumentHandler: documentHandler,
 	}
 
 	// Declare Server config

@@ -536,3 +536,68 @@ func (r *EventRepository) CompleteEvent(ctx context.Context, eventID int64) erro
 
 	return nil
 }
+
+func (r *EventRepository) UpdateEventStatus(ctx context.Context, eventID int64, userID string, userRole string, newStatus string) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var (
+		currentStatus string
+		createdBy     string
+	)
+
+	err = tx.QueryRowContext(ctx, `
+		SELECT status, created_by
+		FROM events
+		WHERE id = $1
+		FOR UPDATE
+	`, eventID).Scan(&currentStatus, &createdBy)
+
+	if err != nil {
+		return err
+	}
+
+	if newStatus == "completed" {
+		if currentStatus != "draft" && currentStatus != "published" {
+			return models.ErrInvalidStatusTransition
+		}
+	} else {
+		if createdBy != userID {
+			return models.ErrEventStatusNotAllowed
+		}
+
+		allowed := false
+
+		switch currentStatus {
+		case "draft":
+			allowed = newStatus == "published" ||
+				newStatus == "cancelled"
+
+		case "published":
+			allowed = newStatus == "cancelled"
+
+		case "completed", "cancelled":
+			allowed = true
+		}
+
+		if !allowed || currentStatus == newStatus {
+			return models.ErrInvalidStatusTransition
+		}
+	}
+
+	_, err = tx.ExecContext(ctx, `
+		UPDATE events
+		SET status = $1,
+		    updated_at = NOW()
+		WHERE id = $2
+	`, newStatus, eventID)
+
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}

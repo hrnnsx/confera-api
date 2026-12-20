@@ -7,9 +7,12 @@ import (
 
 // error handling msg
 var (
-	ErrEventNotOwned         = errors.New("event does not belong to this user")
-	ErrEventAlreadyCompleted = errors.New("event is already completed")
-	ErrEventCancelled        = errors.New("cancelled event cannot be completed")
+	ErrEventNotOwned           = errors.New("event does not belong to this user")
+	ErrEventAlreadyCompleted   = errors.New("event is already completed")
+	ErrEventCancelled          = errors.New("cancelled event cannot be completed")
+	ErrInvalidEventStatus      = errors.New("invalid event status")
+	ErrInvalidStatusTransition = errors.New("invalid event status transition")
+	ErrEventStatusNotAllowed   = errors.New("not allowed to change event status")
 )
 
 type CreateEventRequest struct {
@@ -73,4 +76,8 @@ type UpdateEventRequest struct {
 	EndsAt      *time.Time `json:"ends_at"`
 	Location    *string    `json:"location"`
 	Capacity    *int       `json:"capacity"`
+}
+
+type UpdateEventStatusRequest struct {
+	Status string `json:"status" binding:"required"`
 }
