@@ -21,6 +21,12 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.GET("/", s.HelloWorldHandler)
 	r.GET("/health", s.healthHandler)
 
+	// public
+	r.GET(
+		"/api/certificates/verify/:code",
+		s.certificateHandler.Verify,
+	)
+
 	// authentication
 	auth := r.Group("/api/auth")
 	{
@@ -61,9 +67,21 @@ func (s *Server) RegisterRoutes() http.Handler {
 		participantRegistrations.GET("/registrations/me", s.registrationHandler.GetMyRegistrations)
 		participantRegistrations.GET("/registrations/:id", s.registrationHandler.GetRegistrationByID)
 		participantRegistrations.GET("/attendance/me", s.attendanceHandler.GetMyAttendance)
+		participantRegistrations.GET("/certificates/me", s.certificateHandler.GetMyCertificates)
+		participantRegistrations.GET("/certificates/:id/download", s.certificateHandler.GetMyCertificateDownloadURL)
 	}
 
-	// Committee registration management and check-in
+	// participant reviews
+	participantReviews := r.Group("/api/reviews")
+	participantReviews.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("participant"))
+	{
+		participantReviews.POST("", s.reviewHandler.CreateReview)
+		participantReviews.GET("/me", s.reviewHandler.GetMyReviews)
+		participantReviews.PATCH("/:id", s.reviewHandler.UpdateReview)
+		participantReviews.DELETE("/:id", s.reviewHandler.DeleteReview)
+	}
+
+	// committee registration management and check-in
 	committeeRegistrations := r.Group("/api")
 	committeeRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
@@ -71,9 +89,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
 		committeeRegistrations.GET("/events/:id/attendance", s.attendanceHandler.GetEventAttendance)
 		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
+		committeeRegistrations.POST("/certificates", s.certificateHandler.Issue)
 	}
 
-	// Committee event management
+	// committee event management
 	committeeEvents := r.Group("/api/events")
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
@@ -86,6 +105,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 		committeeEvents.POST("/:id/documents", s.eventDocumentHandler.Upload)
 		committeeEvents.DELETE("/documents/:id", s.eventDocumentHandler.Delete)
+
+		committeeRegistrations.GET("/events/:id/reviews", s.reviewHandler.GetEventReviews)
 	}
 
 	documents := r.Group("/api/documents")
