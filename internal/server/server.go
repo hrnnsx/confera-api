@@ -26,6 +26,7 @@ type Server struct {
 	authHandler          *handler.AuthHandler
 	userHandler          *handler.UserHandler
 	adminHandler         *handler.AdminHandler
+	categoryHandler      *handler.CategoryHandler
 	eventHandler         *handler.EventHandler
 	registrationHandler  *handler.RegistrationHandler
 	attendanceHandler    *handler.AttendanceHandler
@@ -42,7 +43,7 @@ func NewServer() *http.Server {
 
 	jwksURL := os.Getenv("SUPABASE_JWKS_URL")
 	if jwksURL == "" {
-		log.Fatal("SUPABASE_WKS_URL is not configured")
+		log.Fatal("SUPABASE_JWKS_URL is not configured")
 	}
 
 	jwks, err := keyfunc.NewDefault([]string{jwksURL})
@@ -65,21 +66,20 @@ func NewServer() *http.Server {
 		storageBucket = "event-documents"
 	}
 
-	// ** certificate storage
 	certificateBucket := os.Getenv("SUPABASE_CERTIFICATE_STORAGE_BUCKET")
 	if certificateBucket == "" {
 		certificateBucket = "event-certificates"
 	}
 
 	certificateStorageRepo := repository.NewStorageRepository(
-		os.Getenv("SUPABASE_URL"),
-		os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),
+		supabaseURL,
+		serviceRoleKey,
 		certificateBucket,
 	)
 
 	db := database.New()
 
-	// ** Auth Dependancies
+	// ** Auth dependencies
 	authRepo := &repository.SupabaseAuthRepository{
 		BaseURL: supabaseURL,
 		APIKey:  os.Getenv("SUPABASE_API_KEY"),
@@ -90,34 +90,43 @@ func NewServer() *http.Server {
 	authService := &services.AuthService{AuthRepo: authRepo}
 	authHandler := &handler.AuthHandler{AuthService: authService}
 
-	// ** User Dependadncies
+	// ** User dependencies
 	userRepo := &repository.UserRepository{DB: db.DB()}
 	userService := &services.UserService{UserRepo: userRepo}
 	userHandler := &handler.UserHandler{UserService: userService}
 
-	// ** Admin Dependancies
+	// ** Admin dependencies
 	adminRepo := &repository.AdminRepository{DB: db.DB()}
 	adminService := &services.AdminService{AdminRepo: adminRepo}
 	adminHandler := &handler.AdminHandler{AdminService: adminService}
 
-	// ** Event Dependancies
+	// ** Category dependencies
+	categoryRepo := &repository.CategoryRepository{DB: db.DB()}
+	categoryService := &services.CategoryService{CategoryRepo: categoryRepo}
+	categoryHandler := &handler.CategoryHandler{CategoryService: categoryService}
+
+	// ** Event dependencies
 	eventRepo := &repository.EventRepository{DB: db.DB()}
 	eventService := &services.EventService{EventRepo: eventRepo}
 	eventHandler := &handler.EventHandler{EventService: eventService}
 
-	// ** Registration Dependancies
+	// ** Registration dependencies
 	registrationRepo := &repository.RegistrationRepository{DB: db.DB()}
 	registrationService := &services.RegistrationService{RegistrationRepo: registrationRepo}
 	registrationHandler := &handler.RegistrationHandler{RegistrationService: registrationService}
 
-	// ** Attendance Dependancies
+	// ** Attendance dependencies
 	attendanceRepo := &repository.AttendanceRepository{DB: db.DB()}
 	attendanceService := &services.AttendanceService{AttendanceRepo: attendanceRepo}
 	attendanceHandler := &handler.AttendanceHandler{AttendanceService: attendanceService}
 
-	// ** Documents Dependancies
+	// ** Document dependencies
 	documentRepo := &repository.EventDocumentRepository{DB: db.DB()}
-	storageRepo := repository.NewStorageRepository(supabaseURL, serviceRoleKey, storageBucket)
+	storageRepo := repository.NewStorageRepository(
+		supabaseURL,
+		serviceRoleKey,
+		storageBucket,
+	)
 	documentService := &services.EventDocumentService{DocumentRepo: documentRepo, StorageRepo: storageRepo}
 	documentHandler := &handler.EventDocumentHandler{DocumentService: documentService}
 
@@ -126,13 +135,12 @@ func NewServer() *http.Server {
 	reviewService := &services.ReviewService{ReviewRepo: reviewRepo}
 	reviewHandler := &handler.ReviewHandler{ReviewService: reviewService}
 
-	// ** Certificate Dependancies
+	// ** Certificate dependencies
 	certificateRepo := &repository.CertificateRepository{DB: db.DB()}
-	certificateService := &services.CertificateService{
-		CertificateRepo: certificateRepo, StorageRepo: certificateStorageRepo}
+	certificateService := &services.CertificateService{CertificateRepo: certificateRepo, StorageRepo: certificateStorageRepo}
 	certificateHandler := &handler.CertificateHandler{CertificateService: certificateService}
 
-	NewServer := &Server{
+	app := &Server{
 		port:   port,
 		db:     db,
 		jwks:   jwks,
@@ -141,6 +149,7 @@ func NewServer() *http.Server {
 		authHandler:          authHandler,
 		userHandler:          userHandler,
 		adminHandler:         adminHandler,
+		categoryHandler:      categoryHandler,
 		eventHandler:         eventHandler,
 		registrationHandler:  registrationHandler,
 		attendanceHandler:    attendanceHandler,
@@ -149,10 +158,9 @@ func NewServer() *http.Server {
 		certificateHandler:   certificateHandler,
 	}
 
-	// Declare Server config
 	server := &http.Server{
-		Addr:         fmt.Sprintf(":%d", NewServer.port),
-		Handler:      NewServer.RegisterRoutes(),
+		Addr:         fmt.Sprintf(":%d", app.port),
+		Handler:      app.RegisterRoutes(),
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,

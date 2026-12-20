@@ -21,20 +21,17 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.GET("/", s.HelloWorldHandler)
 	r.GET("/health", s.healthHandler)
 
-	// public
-	r.GET(
-		"/api/certificates/verify/:code",
-		s.certificateHandler.Verify,
-	)
+	// ** Public
+	r.GET("/api/certificates/verify/:code", s.certificateHandler.Verify)
 
-	// authentication
+	// ** Authentication
 	auth := r.Group("/api/auth")
 	{
 		auth.POST("/register", s.authHandler.Register)
 		auth.POST("/login", s.authHandler.Login)
 	}
 
-	// all authenticated users
+	// ** All authenticated users
 	user := r.Group("/api/user")
 	user.Use(middleware.Auth(s.jwks, s.issuer))
 	{
@@ -42,15 +39,20 @@ func (s *Server) RegisterRoutes() http.Handler {
 		user.PATCH("/update", s.userHandler.UpdateProfile)
 	}
 
-	// admin only
+	// ** Admin only
 	admin := r.Group("/api/admin")
 	admin.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("admin"))
 	{
 		admin.GET("/users", s.adminHandler.GetUsers)
 		admin.PATCH("/users/role", s.adminHandler.UpdateUserRole)
+
+		// ** Category management
+		admin.POST("/categories", s.categoryHandler.Create)
+		admin.PATCH("/categories/:id", s.categoryHandler.Update)
+		admin.DELETE("/categories/:id", s.categoryHandler.Delete)
 	}
 
-	// authenticated event browsing
+	// ** Authenticated event browsing and category browsing
 	events := r.Group("/api/events")
 	events.Use(middleware.Auth(s.jwks, s.issuer))
 	{
@@ -59,7 +61,14 @@ func (s *Server) RegisterRoutes() http.Handler {
 		events.GET("/:id/documents", s.eventDocumentHandler.GetByEventID)
 	}
 
-	// participant registration and ticket access
+	categories := r.Group("/api/categories")
+	categories.Use(middleware.Auth(s.jwks, s.issuer))
+	{
+		categories.GET("", s.categoryHandler.GetAll)
+		categories.GET("/:id", s.categoryHandler.GetByID)
+	}
+
+	// ** Participant registration and ticket access
 	participantRegistrations := r.Group("/api")
 	participantRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("participant"))
 	{
@@ -71,7 +80,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		participantRegistrations.GET("/certificates/:id/download", s.certificateHandler.GetMyCertificateDownloadURL)
 	}
 
-	// participant reviews
+	// ** Participant reviews
 	participantReviews := r.Group("/api/reviews")
 	participantReviews.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("participant"))
 	{
@@ -81,18 +90,22 @@ func (s *Server) RegisterRoutes() http.Handler {
 		participantReviews.DELETE("/:id", s.reviewHandler.DeleteReview)
 	}
 
-	// committee registration management and check-in
+	// ** Committee registration management and check-in
 	committeeRegistrations := r.Group("/api")
-	committeeRegistrations.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
+	committeeRegistrations.Use(
+		middleware.Auth(s.jwks, s.issuer),
+		middleware.RequireRole("committee"),
+	)
 	{
 		committeeRegistrations.GET("/events/:id/registrations", s.registrationHandler.GetEventRegistrations)
 		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
 		committeeRegistrations.GET("/events/:id/attendance", s.attendanceHandler.GetEventAttendance)
 		committeeRegistrations.PATCH("/registrations/:id/attendance", s.attendanceHandler.UpdateAttendance)
 		committeeRegistrations.POST("/certificates", s.certificateHandler.Issue)
+		committeeRegistrations.GET("/events/:id/reviews", s.reviewHandler.GetEventReviews)
 	}
 
-	// committee event management
+	// ** Committee event management
 	committeeEvents := r.Group("/api/events")
 	committeeEvents.Use(middleware.Auth(s.jwks, s.issuer), middleware.RequireRole("committee"))
 	{
@@ -105,10 +118,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 		committeeEvents.POST("/:id/documents", s.eventDocumentHandler.Upload)
 		committeeEvents.DELETE("/documents/:id", s.eventDocumentHandler.Delete)
-
-		committeeRegistrations.GET("/events/:id/reviews", s.reviewHandler.GetEventReviews)
 	}
 
+	// ** Authenticated document downloads
 	documents := r.Group("/api/documents")
 	documents.Use(middleware.Auth(s.jwks, s.issuer))
 	{
@@ -119,10 +131,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 }
 
 func (s *Server) HelloWorldHandler(c *gin.Context) {
-	resp := make(map[string]string)
-	resp["message"] = "Hello World"
-
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Hello World",
+	})
 }
 
 func (s *Server) healthHandler(c *gin.Context) {
