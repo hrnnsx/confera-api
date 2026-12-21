@@ -25,7 +25,12 @@ func (r *AttendanceRepository) GetMyAttendance(ctx context.Context, userID strin
 			p.institution,
 			r.registration_code,
 			COALESCE(a.status, 'absent'),
-			a.checked_in_at
+			a.checked_in_at,
+			EXISTS (
+				SELECT 1
+				FROM certificates c
+				WHERE c.registration_id = r.id
+			)
 		FROM registrations r
 		JOIN events e ON e.id = r.event_id
 		JOIN profiles p ON p.id = r.user_id
@@ -56,6 +61,7 @@ func (r *AttendanceRepository) GetMyAttendance(ctx context.Context, userID strin
 			&item.RegistrationCode,
 			&item.Status,
 			&item.CheckedInAt,
+			&item.CertificateIssued,
 		); err != nil {
 			return nil, fmt.Errorf("scan participant attendance: %w", err)
 		}
@@ -103,7 +109,12 @@ func (r *AttendanceRepository) GetEventAttendance(ctx context.Context, eventID i
 			p.institution,
 			r.registration_code,
 			COALESCE(a.status, 'absent'),
-			a.checked_in_at
+			a.checked_in_at,
+			EXISTS (
+				SELECT 1
+				FROM certificates c
+				WHERE c.registration_id = r.id
+			)
 		FROM registrations r
 		JOIN events e ON e.id = r.event_id
 		JOIN profiles p ON p.id = r.user_id
@@ -135,6 +146,7 @@ func (r *AttendanceRepository) GetEventAttendance(ctx context.Context, eventID i
 			&item.RegistrationCode,
 			&item.Status,
 			&item.CheckedInAt,
+			&item.CertificateIssued,
 		); err != nil {
 			return nil, fmt.Errorf("scan event attendance: %w", err)
 		}
@@ -171,7 +183,12 @@ func (r *AttendanceRepository) UpdateAttendance(ctx context.Context, registratio
 			p.full_name,
 			p.identity_number,
 			p.institution,
-			r.registration_code
+			r.registration_code,
+			EXISTS (
+				SELECT 1
+				FROM certificates c
+				WHERE c.registration_id = r.id
+			)
 		FROM registrations r
 		JOIN events e ON e.id = r.event_id
 		JOIN profiles p ON p.id = r.user_id
@@ -190,6 +207,7 @@ func (r *AttendanceRepository) UpdateAttendance(ctx context.Context, registratio
 		&response.IdentityNumber,
 		&response.Institution,
 		&response.RegistrationCode,
+		&response.CertificateIssued,
 	)
 
 	if err != nil {

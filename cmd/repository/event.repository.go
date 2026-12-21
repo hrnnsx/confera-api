@@ -24,7 +24,7 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 
 	var eventID int64
 
-	query := `
+	err = tx.QueryRowContext(ctx, `
 		INSERT INTO events (
 			category_id,
 			organizer,
@@ -38,12 +38,8 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 			created_by
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING id;
-	`
-
-	err = tx.QueryRowContext(
-		ctx,
-		query,
+		RETURNING id
+	`,
 		req.CategoryID,
 		req.Organizer,
 		req.Title,
@@ -60,10 +56,12 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 		return 0, fmt.Errorf("create event: %w", err)
 	}
 
-	for _, speaker := range req.Speakers {
+	speakerIDs := make([]int64, len(req.Speakers))
+
+	for i, speaker := range req.Speakers {
 		var speakerID int64
 
-		speakerQuery := `
+		err = tx.QueryRowContext(ctx, `
 			INSERT INTO speakers (
 				full_name,
 				email,
@@ -73,12 +71,8 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 				biography
 			)
 			VALUES ($1, $2, $3, $4, $5, $6)
-			RETURNING id;
-		`
-
-		err = tx.QueryRowContext(
-			ctx,
-			speakerQuery,
+			RETURNING id
+		`,
 			speaker.FullName,
 			speaker.Email,
 			speaker.Photo,
@@ -91,23 +85,21 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 			return 0, fmt.Errorf("create speaker: %w", err)
 		}
 
+		speakerIDs[i] = speakerID
+
 		participationRole := speaker.ParticipationRole
 		if participationRole == "" {
 			participationRole = "speaker"
 		}
 
-		eventSpeakerQuery := `
+		_, err = tx.ExecContext(ctx, `
 			INSERT INTO event_speakers (
 				event_id,
 				speaker_id,
 				participation_role
 			)
-			VALUES ($1, $2, $3);
-		`
-
-		_, err = tx.ExecContext(
-			ctx,
-			eventSpeakerQuery,
+			VALUES ($1, $2, $3)
+		`,
 			eventID,
 			speakerID,
 			participationRole,
@@ -115,6 +107,95 @@ func (r *EventRepository) CreateEvent(ctx context.Context, req models.CreateEven
 
 		if err != nil {
 			return 0, fmt.Errorf("assign speaker to event: %w", err)
+		}
+	}
+
+	sessionIDs := make([]int64, len(req.Sessions))
+
+	for i, session := range req.Sessions {
+		var sessionID int64
+
+		err = tx.QueryRowContext(ctx, `
+			INSERT INTO sessions (
+				event_id,
+				title,
+				description,
+				starts_at,
+				ends_at,
+				location
+			)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			RETURNING id
+		`,
+			eventID,
+			session.Title,
+			session.Description,
+			session.StartsAt,
+			session.EndsAt,
+			session.Location,
+		).Scan(&sessionID)
+
+		if err != nil {
+			return 0, fmt.Errorf("create session: %w", err)
+		}
+
+		sessionIDs[i] = sessionID
+
+		for _, speakerIndex := range session.SpeakerIndexes {
+			speakerID := speakerIDs[speakerIndex]
+
+			participationRole := req.Speakers[speakerIndex].ParticipationRole
+			if participationRole == "" {
+				participationRole = "speaker"
+			}
+
+			_, err = tx.ExecContext(ctx, `
+				INSERT INTO session_speakers (
+					session_id,
+					speaker_id,
+					participation_role
+				)
+				VALUES ($1, $2, $3)
+			`,
+				sessionID,
+				speakerID,
+				participationRole,
+			)
+
+			if err != nil {
+				return 0, fmt.Errorf("assign speaker to session: %w", err)
+			}
+		}
+	}
+
+	for _, agenda := range req.Agendas {
+		var sessionID any
+
+		if agenda.SessionIndex != nil {
+			sessionID = sessionIDs[*agenda.SessionIndex]
+		}
+
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO event_agendas (
+				event_id,
+				session_id,
+				title,
+				description,
+				starts_at,
+				ends_at
+			)
+			VALUES ($1, $2, $3, $4, $5, $6)
+		`,
+			eventID,
+			sessionID,
+			agenda.Title,
+			agenda.Description,
+			agenda.StartsAt,
+			agenda.EndsAt,
+		)
+
+		if err != nil {
+			return 0, fmt.Errorf("create agenda: %w", err)
 		}
 	}
 
@@ -139,7 +220,7 @@ func (r *EventRepository) getAllEventSpeakers(ctx context.Context) (map[int64][]
 			es.participation_role
 		FROM event_speakers es
 		JOIN speakers s ON s.id = es.speaker_id
-		ORDER BY es.event_id, s.id;
+		ORDER BY es.event_id, s.id
 	`
 
 	rows, err := r.DB.QueryContext(ctx, query)
@@ -192,7 +273,7 @@ func (r *EventRepository) getEventSpeakers(ctx context.Context, eventID int64) (
 		FROM event_speakers es
 		JOIN speakers s ON s.id = es.speaker_id
 		WHERE es.event_id = $1
-		ORDER BY s.id;
+		ORDER BY s.id
 	`
 
 	rows, err := r.DB.QueryContext(ctx, query, eventID)
@@ -229,6 +310,204 @@ func (r *EventRepository) getEventSpeakers(ctx context.Context, eventID int64) (
 	return speakers, nil
 }
 
+func (r *EventRepository) getEventSessions(ctx context.Context, eventID int64) ([]models.SessionResponse, error) {
+	query := `
+		SELECT
+			id,
+			event_id,
+			title,
+			description,
+			starts_at,
+			ends_at,
+			location,
+			created_at,
+			updated_at
+		FROM sessions
+		WHERE event_id = $1
+		ORDER BY starts_at ASC, id ASC
+	`
+
+	rows, err := r.DB.QueryContext(ctx, query, eventID)
+	if err != nil {
+		return nil, fmt.Errorf("query event sessions: %w", err)
+	}
+
+	sessions := make([]models.SessionResponse, 0)
+	sessionIndexes := make(map[int64]int)
+
+	for rows.Next() {
+		var session models.SessionResponse
+
+		if err := rows.Scan(
+			&session.ID,
+			&session.EventID,
+			&session.Title,
+			&session.Description,
+			&session.StartsAt,
+			&session.EndsAt,
+			&session.Location,
+			&session.CreatedAt,
+			&session.UpdatedAt,
+		); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan event session: %w", err)
+		}
+
+		session.Speakers = make([]models.SessionSpeakerResponse, 0)
+		sessionIndexes[session.ID] = len(sessions)
+		sessions = append(sessions, session)
+	}
+
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("iterate event sessions: %w", err)
+	}
+
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close event session rows: %w", err)
+	}
+
+	if len(sessions) == 0 {
+		return sessions, nil
+	}
+
+	speakerQuery := `
+		SELECT
+			ss.session_id,
+			s.id,
+			s.full_name,
+			s.email,
+			s.photo,
+			s.institution,
+			s.position,
+			s.biography,
+			ss.participation_role
+		FROM session_speakers ss
+		JOIN speakers s ON s.id = ss.speaker_id
+		JOIN sessions se ON se.id = ss.session_id
+		WHERE se.event_id = $1
+		ORDER BY ss.session_id, s.id
+	`
+
+	speakerRows, err := r.DB.QueryContext(ctx, speakerQuery, eventID)
+	if err != nil {
+		return nil, fmt.Errorf("query session speakers: %w", err)
+	}
+	defer speakerRows.Close()
+
+	for speakerRows.Next() {
+		var (
+			sessionID   int64
+			speaker     models.SessionSpeakerResponse
+			email       sql.NullString
+			photo       sql.NullString
+			institution sql.NullString
+			position    sql.NullString
+			biography   sql.NullString
+		)
+
+		if err := speakerRows.Scan(
+			&sessionID,
+			&speaker.ID,
+			&speaker.FullName,
+			&email,
+			&photo,
+			&institution,
+			&position,
+			&biography,
+			&speaker.ParticipationRole,
+		); err != nil {
+			return nil, fmt.Errorf("scan session speaker: %w", err)
+		}
+
+		if email.Valid {
+			speaker.Email = email.String
+		}
+		if photo.Valid {
+			speaker.Photo = photo.String
+		}
+		if institution.Valid {
+			speaker.Institution = institution.String
+		}
+		if position.Valid {
+			speaker.Position = position.String
+		}
+		if biography.Valid {
+			speaker.Biography = biography.String
+		}
+
+		if index, ok := sessionIndexes[sessionID]; ok {
+			sessions[index].Speakers = append(sessions[index].Speakers, speaker)
+		}
+	}
+
+	if err := speakerRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate session speakers: %w", err)
+	}
+
+	return sessions, nil
+}
+
+func (r *EventRepository) getEventAgendas(ctx context.Context, eventID int64) ([]models.AgendaResponse, error) {
+	query := `
+		SELECT
+			id,
+			event_id,
+			session_id,
+			title,
+			description,
+			starts_at,
+			ends_at,
+			created_at,
+			updated_at
+		FROM event_agendas
+		WHERE event_id = $1
+		ORDER BY starts_at ASC, id ASC
+	`
+
+	rows, err := r.DB.QueryContext(ctx, query, eventID)
+	if err != nil {
+		return nil, fmt.Errorf("query event agendas: %w", err)
+	}
+	defer rows.Close()
+
+	agendas := make([]models.AgendaResponse, 0)
+
+	for rows.Next() {
+		var (
+			agenda    models.AgendaResponse
+			sessionID sql.NullInt64
+		)
+
+		if err := rows.Scan(
+			&agenda.ID,
+			&agenda.EventID,
+			&sessionID,
+			&agenda.Title,
+			&agenda.Description,
+			&agenda.StartsAt,
+			&agenda.EndsAt,
+			&agenda.CreatedAt,
+			&agenda.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan event agenda: %w", err)
+		}
+
+		if sessionID.Valid {
+			id := sessionID.Int64
+			agenda.SessionID = &id
+		}
+
+		agendas = append(agendas, agenda)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate event agendas: %w", err)
+	}
+
+	return agendas, nil
+}
+
 func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]models.EventResponse, error) {
 	query := `
 		SELECT
@@ -250,7 +529,7 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 		WHERE
 			$1 IN ('committee', 'admin')
 			OR e.status IN ('published', 'completed')
-		ORDER BY e.starts_at ASC;
+		ORDER BY e.starts_at ASC
 	`
 
 	rows, err := r.DB.QueryContext(ctx, query, userRole)
@@ -283,6 +562,9 @@ func (r *EventRepository) GetAllEvents(ctx context.Context, userRole string) ([]
 		}
 
 		event.Speakers = make([]models.EventSpeakerResponse, 0)
+		event.Sessions = make([]models.SessionResponse, 0)
+		event.Agendas = make([]models.AgendaResponse, 0)
+
 		events = append(events, event)
 	}
 
@@ -327,7 +609,7 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 			AND (
 				$2 IN ('committee', 'admin')
 				OR e.status IN ('published', 'completed')
-			);
+			)
 	`
 
 	var event models.EventResponse
@@ -366,6 +648,16 @@ func (r *EventRepository) GetEventByID(ctx context.Context, eventID int64, userR
 		return event, fmt.Errorf("get event speakers: %w", err)
 	}
 
+	event.Sessions, err = r.getEventSessions(ctx, eventID)
+	if err != nil {
+		return event, fmt.Errorf("get event sessions: %w", err)
+	}
+
+	event.Agendas, err = r.getEventAgendas(ctx, eventID)
+	if err != nil {
+		return event, fmt.Errorf("get event agendas: %w", err)
+	}
+
 	return event, nil
 }
 
@@ -384,23 +676,20 @@ func (r *EventRepository) UpdateEvent(
 	var (
 		currentStartsAt time.Time
 		currentEndsAt   time.Time
-		currentCapacity sql.NullInt64
 		createdBy       string
 	)
 
 	err = tx.QueryRowContext(ctx, `
-        SELECT
-            starts_at,
-            ends_at,
-            capacity,
-            created_by
-        FROM events
-        WHERE id = $1
-        FOR UPDATE
-    `, eventID).Scan(
+		SELECT
+			starts_at,
+			ends_at,
+			created_by
+		FROM events
+		WHERE id = $1
+		FOR UPDATE
+	`, eventID).Scan(
 		&currentStartsAt,
 		&currentEndsAt,
-		&currentCapacity,
 		&createdBy,
 	)
 
@@ -431,11 +720,11 @@ func (r *EventRepository) UpdateEvent(
 		var activeRegistrations int64
 
 		err = tx.QueryRowContext(ctx, `
-            SELECT COUNT(*)
-            FROM registrations
-            WHERE event_id = $1
-              AND status IN ('pending', 'accepted')
-        `, eventID).Scan(&activeRegistrations)
+			SELECT COUNT(*)
+			FROM registrations
+			WHERE event_id = $1
+			  AND status IN ('pending', 'accepted')
+		`, eventID).Scan(&activeRegistrations)
 
 		if err != nil {
 			return fmt.Errorf("count active registrations: %w", err)
@@ -495,22 +784,210 @@ func (r *EventRepository) UpdateEvent(
 		addField("capacity", *req.Capacity)
 	}
 
-	if len(sets) == 0 {
-		return fmt.Errorf("at least one field must be provided")
+	if len(sets) > 0 {
+		args = append(args, eventID)
+
+		query := fmt.Sprintf(`
+			UPDATE events
+			SET %s,
+				updated_at = NOW()
+			WHERE id = $%d
+		`, strings.Join(sets, ", "), len(args))
+
+		_, err = tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return fmt.Errorf("update event: %w", err)
+		}
 	}
 
-	args = append(args, eventID)
+	componentsProvided := req.Speakers != nil &&
+		req.Sessions != nil &&
+		req.Agendas != nil
 
-	query := fmt.Sprintf(`
-        UPDATE events
-        SET %s,
-            updated_at = NOW()
-        WHERE id = $%d
-    `, strings.Join(sets, ", "), len(args))
+	if componentsProvided {
+		_, err = tx.ExecContext(ctx, `
+			DELETE FROM session_speakers ss
+			USING sessions se
+			WHERE ss.session_id = se.id
+			  AND se.event_id = $1
+		`, eventID)
+		if err != nil {
+			return fmt.Errorf("delete old session speakers: %w", err)
+		}
 
-	_, err = tx.ExecContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("update event: %w", err)
+		_, err = tx.ExecContext(ctx, `
+			DELETE FROM event_agendas
+			WHERE event_id = $1
+		`, eventID)
+		if err != nil {
+			return fmt.Errorf("delete old event agendas: %w", err)
+		}
+
+		_, err = tx.ExecContext(ctx, `
+			DELETE FROM sessions
+			WHERE event_id = $1
+		`, eventID)
+		if err != nil {
+			return fmt.Errorf("delete old event sessions: %w", err)
+		}
+
+		_, err = tx.ExecContext(ctx, `
+			WITH removed_speakers AS (
+				DELETE FROM event_speakers
+				WHERE event_id = $1
+				RETURNING speaker_id
+			)
+			DELETE FROM speakers s
+			USING removed_speakers rs
+			WHERE s.id = rs.speaker_id
+			  AND NOT EXISTS (
+				SELECT 1
+				FROM event_speakers es
+				WHERE es.speaker_id = s.id
+			  )
+			  AND NOT EXISTS (
+				SELECT 1
+				FROM session_speakers ss
+				WHERE ss.speaker_id = s.id
+			  )
+		`, eventID)
+		if err != nil {
+			return fmt.Errorf("replace old event speakers: %w", err)
+		}
+
+		speakerIDs := make([]int64, len(*req.Speakers))
+
+		for i, speaker := range *req.Speakers {
+			var speakerID int64
+
+			err = tx.QueryRowContext(ctx, `
+				INSERT INTO speakers (
+					full_name,
+					email,
+					photo,
+					institution,
+					position,
+					biography
+				)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				RETURNING id
+			`,
+				speaker.FullName,
+				speaker.Email,
+				speaker.Photo,
+				speaker.Institution,
+				speaker.Position,
+				speaker.Biography,
+			).Scan(&speakerID)
+
+			if err != nil {
+				return fmt.Errorf("create updated speaker: %w", err)
+			}
+
+			speakerIDs[i] = speakerID
+
+			_, err = tx.ExecContext(ctx, `
+				INSERT INTO event_speakers (
+					event_id,
+					speaker_id,
+					participation_role
+				)
+				VALUES ($1, $2, $3)
+			`,
+				eventID,
+				speakerID,
+				speaker.ParticipationRole,
+			)
+
+			if err != nil {
+				return fmt.Errorf("assign updated speaker to event: %w", err)
+			}
+		}
+
+		sessionIDs := make([]int64, len(*req.Sessions))
+
+		for i, session := range *req.Sessions {
+			var sessionID int64
+
+			err = tx.QueryRowContext(ctx, `
+				INSERT INTO sessions (
+					event_id,
+					title,
+					description,
+					starts_at,
+					ends_at,
+					location
+				)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				RETURNING id
+			`,
+				eventID,
+				session.Title,
+				session.Description,
+				session.StartsAt,
+				session.EndsAt,
+				session.Location,
+			).Scan(&sessionID)
+
+			if err != nil {
+				return fmt.Errorf("create updated session: %w", err)
+			}
+
+			sessionIDs[i] = sessionID
+
+			for _, speakerIndex := range session.SpeakerIndexes {
+				speakerID := speakerIDs[speakerIndex]
+				participationRole := (*req.Speakers)[speakerIndex].ParticipationRole
+
+				_, err = tx.ExecContext(ctx, `
+					INSERT INTO session_speakers (
+						session_id,
+						speaker_id,
+						participation_role
+					)
+					VALUES ($1, $2, $3)
+				`,
+					sessionID,
+					speakerID,
+					participationRole,
+				)
+
+				if err != nil {
+					return fmt.Errorf("assign updated speaker to session: %w", err)
+				}
+			}
+		}
+
+		for _, agenda := range *req.Agendas {
+			var sessionID any
+
+			if agenda.SessionIndex != nil {
+				sessionID = sessionIDs[*agenda.SessionIndex]
+			}
+
+			_, err = tx.ExecContext(ctx, `
+				INSERT INTO event_agendas (
+					event_id,
+					session_id,
+					title,
+					description,
+					starts_at,
+					ends_at
+				)
+				VALUES ($1, $2, $3, $4, $5, $6)
+			`,
+				eventID,
+				sessionID,
+				agenda.Title,
+				agenda.Description,
+				agenda.StartsAt,
+				agenda.EndsAt,
+			)
+
+			if err != nil {
+				return fmt.Errorf("create updated agenda: %w", err)
+			}
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -522,9 +999,9 @@ func (r *EventRepository) UpdateEvent(
 
 func (r *EventRepository) DeleteEvent(ctx context.Context, eventID int64, userID string) error {
 	result, err := r.DB.ExecContext(ctx, `
-        DELETE FROM events
-        WHERE id = $1 AND created_by = $2
-    `, eventID, userID)
+		DELETE FROM events
+		WHERE id = $1 AND created_by = $2
+	`, eventID, userID)
 
 	if err != nil {
 		return err
@@ -539,10 +1016,10 @@ func (r *EventRepository) DeleteEvent(ctx context.Context, eventID int64, userID
 		var exists bool
 
 		err := r.DB.QueryRowContext(ctx, `
-            SELECT EXISTS (
-                SELECT 1 FROM events WHERE id = $1
-            )
-        `, eventID).Scan(&exists)
+			SELECT EXISTS (
+				SELECT 1 FROM events WHERE id = $1
+			)
+		`, eventID).Scan(&exists)
 
 		if err != nil {
 			return err
@@ -560,11 +1037,11 @@ func (r *EventRepository) DeleteEvent(ctx context.Context, eventID int64, userID
 
 func (r *EventRepository) CompleteEvent(ctx context.Context, eventID int64) error {
 	result, err := r.DB.ExecContext(ctx, `
-        UPDATE events
-        SET status = 'completed'
-        WHERE id = $1
-          AND status IN ('draft', 'published')
-    `, eventID)
+		UPDATE events
+		SET status = 'completed'
+		WHERE id = $1
+		  AND status IN ('draft', 'published')
+	`, eventID)
 
 	if err != nil {
 		return err
@@ -579,10 +1056,10 @@ func (r *EventRepository) CompleteEvent(ctx context.Context, eventID int64) erro
 		var status string
 
 		err := r.DB.QueryRowContext(ctx, `
-            SELECT status
-            FROM events
-            WHERE id = $1
-        `, eventID).Scan(&status)
+			SELECT status
+			FROM events
+			WHERE id = $1
+		`, eventID).Scan(&status)
 
 		if errors.Is(err, sql.ErrNoRows) {
 			return sql.ErrNoRows
@@ -623,11 +1100,11 @@ func (r *EventRepository) UpdateEventStatus(
 	)
 
 	err = tx.QueryRowContext(ctx, `
-        SELECT status, created_by
-        FROM events
-        WHERE id = $1
-        FOR UPDATE
-    `, eventID).Scan(&currentStatus, &createdBy)
+		SELECT status, created_by
+		FROM events
+		WHERE id = $1
+		FOR UPDATE
+	`, eventID).Scan(&currentStatus, &createdBy)
 
 	if err != nil {
 		return err
@@ -663,11 +1140,11 @@ func (r *EventRepository) UpdateEventStatus(
 	}
 
 	_, err = tx.ExecContext(ctx, `
-        UPDATE events
-        SET status = $1,
-            updated_at = NOW()
-        WHERE id = $2
-    `, newStatus, eventID)
+		UPDATE events
+		SET status = $1,
+			updated_at = NOW()
+		WHERE id = $2
+	`, newStatus, eventID)
 
 	if err != nil {
 		return fmt.Errorf("update event status: %w", err)

@@ -35,6 +35,7 @@ type Server struct {
 	certificateHandler   *handler.CertificateHandler
 	sessionHandler       *handler.SessionHandler
 	agendaHandler        *handler.AgendaHandler
+	dashboardHandler     *handler.DashboardHandler
 }
 
 func NewServer() *http.Server {
@@ -152,6 +153,11 @@ func NewServer() *http.Server {
 	agendaService := &services.AgendaService{AgendaRepo: agendaRepo}
 	agendaHandler := &handler.AgendaHandler{AgendaService: agendaService}
 
+	// ** Dashboard dependencies
+	dashboardRepo := &repository.DashboardRepository{DB: db.DB()}
+	dashboardService := &services.DashboardService{DashboardRepo: dashboardRepo}
+	dashboardHandler := &handler.DashboardHandler{DashboardService: dashboardService}
+
 	app := &Server{
 		port:   port,
 		db:     db,
@@ -170,6 +176,7 @@ func NewServer() *http.Server {
 		certificateHandler:   certificateHandler,
 		sessionHandler:       sessionHandler,
 		agendaHandler:        agendaHandler,
+		dashboardHandler:     dashboardHandler,
 	}
 
 	server := &http.Server{

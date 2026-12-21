@@ -25,12 +25,13 @@ type UpdateReviewRequest struct {
 }
 
 type ReviewResponse struct {
-	ID             int64     `json:"id"`
-	RegistrationID int64     `json:"registration_id"`
-	EventID        int64     `json:"event_id"`
-	EventTitle     string    `json:"event_title"`
-	Rating         int16     `json:"rating"`
-	Comment        *string   `json:"comment,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID              int64     `json:"id"`
+	RegistrationID  int64     `json:"registration_id"`
+	EventID         int64     `json:"event_id"`
+	EventTitle      string    `json:"event_title"`
+	ParticipantName string    `json:"participant_name"`
+	Rating          int16     `json:"rating"`
+	Comment         *string   `json:"comment,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
