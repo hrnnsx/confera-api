@@ -23,6 +23,7 @@ func scanReview(row interface {
 		&review.RegistrationID,
 		&review.EventID,
 		&review.EventTitle,
+		&review.ParticipantName,
 		&review.Rating,
 		&comment,
 		&review.CreatedAt,
@@ -112,6 +113,7 @@ func (r *ReviewRepository) GetMyReviews(
 			rv.registration_id,
 			e.id,
 			e.title,
+			p.full_name,
 			rv.rating,
 			rv.comment,
 			rv.created_at,
@@ -121,6 +123,8 @@ func (r *ReviewRepository) GetMyReviews(
 			ON rg.id = rv.registration_id
 		JOIN public.events e
 			ON e.id = rg.event_id
+		JOIN public.profiles p
+			ON p.id = rg.user_id
 		WHERE rg.user_id = $1
 		ORDER BY rv.created_at DESC
 		`,
@@ -186,6 +190,7 @@ func (r *ReviewRepository) GetEventReviews(
 			rv.registration_id,
 			e.id,
 			e.title,
+			p.full_name,
 			rv.rating,
 			rv.comment,
 			rv.created_at,
@@ -195,6 +200,8 @@ func (r *ReviewRepository) GetEventReviews(
 			ON rg.id = rv.registration_id
 		JOIN public.events e
 			ON e.id = rg.event_id
+		JOIN public.profiles p
+			ON p.id = rg.user_id
 		WHERE e.id = $1
 		ORDER BY rv.created_at DESC
 		`,
@@ -259,6 +266,8 @@ func (r *ReviewRepository) UpdateReview(
 			FROM public.registrations rg
 			JOIN public.events e
 				ON e.id = rg.event_id
+			JOIN public.profiles p
+				ON p.id = rg.user_id
 			WHERE rv.id = $4
 			  AND rv.registration_id = rg.id
 			  AND rg.user_id = $5
@@ -268,6 +277,7 @@ func (r *ReviewRepository) UpdateReview(
 				rv.registration_id,
 				e.id,
 				e.title,
+				p.full_name,
 				rv.rating,
 				rv.comment,
 				rv.created_at,
@@ -337,6 +347,7 @@ func (r *ReviewRepository) getReviewByID(
 				rv.registration_id,
 				e.id,
 				e.title,
+				p.full_name,
 				rv.rating,
 				rv.comment,
 				rv.created_at,
@@ -346,6 +357,8 @@ func (r *ReviewRepository) getReviewByID(
 				ON rg.id = rv.registration_id
 			JOIN public.events e
 				ON e.id = rg.event_id
+			JOIN public.profiles p
+				ON p.id = rg.user_id
 			WHERE rv.id = $1
 			`,
 			reviewID,

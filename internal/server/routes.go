@@ -12,7 +12,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowOrigins:     []string{"http://localhost:3000"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type"},
 		AllowCredentials: true,
@@ -103,6 +103,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		middleware.RequireRole("committee"),
 	)
 	{
+		committeeRegistrations.GET("/committee/dashboard/statistics", s.dashboardHandler.GetCommitteeStatistics)
 		committeeRegistrations.GET("/events/:id/registrations", s.registrationHandler.GetEventRegistrations)
 		committeeRegistrations.POST("/tickets/check-in", s.registrationHandler.CheckIn)
 		committeeRegistrations.GET("/events/:id/attendance", s.attendanceHandler.GetEventAttendance)
@@ -144,6 +145,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	{
 		documents.GET("/:id/download", s.eventDocumentHandler.Download)
 	}
+
+	// ** Dashboard
 
 	return r
 }

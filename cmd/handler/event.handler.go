@@ -173,10 +173,6 @@ func (h *EventHandler) UpdateEvent(c *gin.Context) {
 			return
 		}
 
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": err.Error(),
-		})
-
 		if errors.Is(err, models.ErrEventCapacityBelowRegistrations) {
 			c.JSON(http.StatusConflict, gin.H{
 				"error": err.Error(),
@@ -184,6 +180,9 @@ func (h *EventHandler) UpdateEvent(c *gin.Context) {
 			return
 		}
 
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
 		return
 	}
 
